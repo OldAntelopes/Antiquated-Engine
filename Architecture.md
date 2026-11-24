@@ -158,6 +158,8 @@ Samples & Tools
   paths are broken (`..\..\Samples\...`), and the game itself is a placeholder.
 - Tools\Tools.sln: **ModelConverter** (main ATM authoring tool: FBX import/export, materials, sub-models, UV unwrap,
   primitives) and **SceneEditor**. Both link the `Tool Debug/Tool Release` Engine build (`EngineTool[D].lib`, `TOOL` define).
+- Tools\MaxATMExporter: a Python script for 3ds Max 2022+ that exports .atm models directly (see its README.md),
+  with a test (`test_atm_writer.py`) that runs without Max. Not part of any solution.
 - Tools\TileLandscapeGen, TreeSpriteGen, InteriorMapEditor: source only, **no project files**. They contain
   their own *forked, diverged* copies of GameCommon modules (Platform, UI, Landscape...). Do not assume they match
   GameCommon and do not "sync" them without being asked.

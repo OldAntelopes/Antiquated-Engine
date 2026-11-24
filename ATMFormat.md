@@ -388,9 +388,11 @@ Usually (but not necessarily) this will be the first chunk in the ATM file, and 
 	0x14	[4 bytes]		Number of normals
 	0x18	[1 byte]		Wheel Display Mode
 	0x19	[1 byte]		Currently unused
-	0x20	[2 bytes]		Currently unused
-	0x24	[4 bytes]		LockID
-	0x28	[4 bytes]		Lock Code
+	0x1A	[2 bytes]		Currently unused
+	0x1C	[4 bytes]		LockID
+	0x20	[4 bytes]		Lock Code
+
+(36 bytes in all, ATM_BASIC_CONTENTS in ModelFiles.h.)
 
 
 0x1C	Skeleton  (Experimental)
