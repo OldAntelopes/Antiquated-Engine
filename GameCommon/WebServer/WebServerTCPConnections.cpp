@@ -94,11 +94,21 @@ void	TCPConnections::ShutdownTCP( void )
 
 int	TCPConnections::InitialiseTCPListener( ushort uwPort )
 {
+	return( InitialiseTCPListener( uwPort, htonl( INADDR_ANY ) ) );
+}
+
+//------------------------------------------------------------------
+// InitialiseTCPListener
+//   As above, listening on one local address (network byte order),
+//   e.g. htonl( INADDR_LOOPBACK ) for this machine only
+//------------------------------------------------------------------
+int	TCPConnections::InitialiseTCPListener( ushort uwPort, unsigned long ulBindAddress )
+{
 int		ret;
 
 	Tcp4uInit();
 
-	ret = TcpGetListenSocket (&m_WebServerListenSocket, NULL, &uwPort, 4);
+	ret = TcpGetListenSocketOnAddress (&m_WebServerListenSocket, NULL, &uwPort, 4, ulBindAddress);
 	if ( ret == TCP4U_SUCCESS )
 	{
 //		SysDebugPrint("BasicHTTP TCP listen socket open on %d\n", uwPort );

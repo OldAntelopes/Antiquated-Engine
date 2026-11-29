@@ -186,6 +186,7 @@ int API4U TcpConnect (SOCKET *pS, const char* szServer, const char* szService, u
 int API4U TcpClose (SOCKET *pS);
 int API4U TcpFlush (SOCKET s);
 int API4U TcpGetListenSocket (SOCKET *pS, const char* szService, unsigned short *lpPort, int nPendingConnection);
+int API4U TcpGetListenSocketOnAddress (SOCKET *pS, const char* szService, unsigned short *lpPort, int nPendingConnection, unsigned long ulBindAddress);	/* ulBindAddress in network byte order */
 int API4U TcpRecv (SOCKET s, char* szBuf, unsigned uBufSize, unsigned uTimeOut, HFILE hf);
 int API4U TcpSend (SOCKET s, const char* szBuf, unsigned uBufSize, BOOL bHighPriority, HFILE hf);
 int API4U TcpGetLocalID (char* szStrName, int uNameSize, DWORD *lpAddress);

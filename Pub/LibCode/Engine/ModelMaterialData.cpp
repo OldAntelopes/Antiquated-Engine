@@ -132,6 +132,32 @@ void	EngineSetModelEmissiveBoost( float fRed, float fGreen, float fBlue )
 	}
 }
 
+/***************************************************************************
+ * Function    : EngineResendModelMaterial
+ * Description : See Engine.h. Uploads the cached material colours again, whether or not they've changed
+ ***************************************************************************/
+void	EngineResendModelMaterial( void )
+{
+#ifdef ENGINEDX
+#ifdef TUD9
+	if ( mpNormalMapRenderPSConstantTable )
+	{
+	D3DXHANDLE handle;
+
+		handle = mpNormalMapRenderPSConstantTable->GetConstantByName( NULL, "gMaterialDiffuse" );
+		if ( handle ) mpNormalMapRenderPSConstantTable->SetFloatArray( mpEngineDevice, handle, (float*)&mxModelMaterialShaderDiffuse, 4 );
+		handle = mpNormalMapRenderPSConstantTable->GetConstantByName( NULL, "gMaterialSpecular" );
+		if ( handle ) mpNormalMapRenderPSConstantTable->SetFloatArray( mpEngineDevice, handle, (float*)&mxModelMaterialShaderSpecular, 4 );
+		handle = mpNormalMapRenderPSConstantTable->GetConstantByName( NULL, "gMaterialAmbient" );
+		if ( handle ) mpNormalMapRenderPSConstantTable->SetFloatArray( mpEngineDevice, handle, (float*)&mxModelMaterialShaderAmbient, 4 );
+		ModelMaterialShaderUploadEmissive();
+		handle = mpNormalMapRenderPSConstantTable->GetConstantByName( NULL, "gMaterialSpecularPower" );
+		if ( handle ) mpNormalMapRenderPSConstantTable->SetFloat( mpEngineDevice, handle, mModelMaterialShaderSpecularPower );
+	}
+#endif
+#endif
+}
+
 void		ModelMaterialShaderSetMaterialProperties( MATERIAL_COLOUR* pxDiffuse, MATERIAL_COLOUR* pxAmbient, MATERIAL_COLOUR* pxSpecular, MATERIAL_COLOUR* pxEmissive, float fSpecularPower )
 {
 	if ( ( pxDiffuse->fRed != mxModelMaterialShaderDiffuse.fRed ) ||
@@ -847,6 +873,12 @@ int		loop;
 	m_bMaterialPropertiesNightOnly = false;
 	m_nChannel = 0;
 	m_xChannelEmissive.fRed = m_xChannelEmissive.fGreen = m_xChannelEmissive.fBlue = m_xChannelEmissive.fAlpha = 0.0f;
+	m_nSurfaceType = SURFACE_NONE;
+	m_nPhysicsSurface = 0;
+	for ( loop = 0; loop < 7; loop++ )
+	{
+		m_afSurface[loop] = 0.0f;
+	}
 	m_hReliefTexture = NOTFOUND;
 	m_fReliefDepth = 0.0f;
 	m_nReliefTextureWidth = 0;
@@ -1159,6 +1191,646 @@ const ENGINEMESH_COLLISION_TRIS*	pxTris;
 	return( pxTris->nNumTris );
 }
 
+//----------------------------------------------------------------------------------------------------
+// Reflective and glass surfaces (opt-in, EngineSetModelSurfaces; ATMFormat.md chunk 0x21). They need the app's ATMMaterial
+// pixel shader to have the surface path. The engine sets, for each surface draw:
+//   gSurface:     x = type (1 paint, 2 metal, 3 glass), y = reflection facing, z = reflection at the edge, w = blur as a mip level
+//   gSurfaceTint: rgb = tint, a = opacity (glass)
+//   gSurfaceEnv:  x = 1 when an environment cube is bound, y = blur 0-1, z = the cube's last mip level, w = 7531 (the gate)
+// and binds the cube to the shader's envCubeSampler (whichever register the shader gives it). gSurface goes back to 0 after the
+// draw, so the shader takes the ordinary path everywhere else. Elemental's shader has none of these, and its models have no
+// surfaces, so nothing changes there.
+static BOOL		msbModelSurfacesEnabled = FALSE;
+static float	msafModelSurfaceTune[4] = { 1.0f, 400.0f, 1.5f, 1.0f };		// gSurfaceTune (EngineSetModelSurfaceTuning)
+
+#ifdef TUD9
+typedef struct
+{
+	IDirect3DCubeTexture9*	pCube;
+	int						nSize;
+	int						nLevels;		// mip levels the shader can use (an autogen target reports 1 but has them all)
+	BOOL					bTarget;		// made by EngineCreateEnvCubeTarget: drawn into, not locked
+	BOOL					bAutoMips;
+} ENGINE_ENV_CUBE;
+
+// While a face of a target cube is being drawn: what the device had before
+static IDirect3DSurface9*	mspEnvCubeSavedTarget = NULL;
+static IDirect3DSurface9*	mspEnvCubeSavedDepth = NULL;
+static IDirect3DSurface9*	mspEnvCubeFaceSurface = NULL;
+static D3DVIEWPORT9			msxEnvCubeSavedViewport;
+
+static ENGINE_ENV_CUBE	msaxEnvCubes[ENGINE_MAX_ENV_CUBES];
+static int				msnModelEnvCube = NOTFOUND;
+
+// Glass changes these render states, so it puts them back afterwards
+static const D3DRENDERSTATETYPE	msaxSurfaceGlassStates[] = { D3DRS_ALPHABLENDENABLE, D3DRS_SRCBLEND, D3DRS_DESTBLEND, D3DRS_BLENDOP,
+															 D3DRS_ALPHATESTENABLE, D3DRS_ZWRITEENABLE, D3DRS_SEPARATEALPHABLENDENABLE };
+#define	NUM_SURFACE_GLASS_STATES	( sizeof( msaxSurfaceGlassStates ) / sizeof( msaxSurfaceGlassStates[0] ) )
+static DWORD			msaulSurfaceGlassSaved[NUM_SURFACE_GLASS_STATES];
+static BOOL				msbSurfaceGlassActive = FALSE;
+
+// The cube's sampler: its register in the shader, and the states it had before, put back after the draw
+static const D3DSAMPLERSTATETYPE	msaxSurfaceSamplerStates[] = { D3DSAMP_ADDRESSU, D3DSAMP_ADDRESSV, D3DSAMP_ADDRESSW,
+																   D3DSAMP_MINFILTER, D3DSAMP_MAGFILTER, D3DSAMP_MIPFILTER };
+#define	NUM_SURFACE_SAMPLER_STATES	( sizeof( msaxSurfaceSamplerStates ) / sizeof( msaxSurfaceSamplerStates[0] ) )
+static DWORD			msaulSurfaceSamplerSaved[NUM_SURFACE_SAMPLER_STATES];
+static int				msnSurfaceSamplerBound = NOTFOUND;
+static LPGRAPHICSCONSTANTBUFFER	mspSurfaceSamplerTable = NULL;		// the constant table msnSurfaceSamplerIndex was read from
+static int				msnSurfaceSamplerIndex = NOTFOUND;
+static BOOL				msbSurfaceActive = FALSE;
+
+static int	ModelMaterialsSurfaceSamplerIndex( void )
+{
+	if ( mspSurfaceSamplerTable != mpNormalMapRenderPSConstantTable )
+	{
+		mspSurfaceSamplerTable = mpNormalMapRenderPSConstantTable;
+		msnSurfaceSamplerIndex = NOTFOUND;
+		if ( mpNormalMapRenderPSConstantTable )
+		{
+		D3DXHANDLE	handle = mpNormalMapRenderPSConstantTable->GetConstantByName( NULL, "envCubeSampler" );
+
+			if ( handle )
+			{
+				msnSurfaceSamplerIndex = (int)( mpNormalMapRenderPSConstantTable->GetSamplerIndex( handle ) );
+			}
+		}
+	}
+	return( msnSurfaceSamplerIndex );
+}
+
+// Sets up a surface draw. FALSE if the model shader isn't the one bound (fixed-function passes), and nothing changed
+static BOOL	ModelMaterialsBeginSurface( int nType, const float* pafSurface )
+{
+LPGRAPHICSPIXELSHADER	pCurrentShader = NULL;
+BOOL	bUsingModelShader;
+float	afSurface[4];
+float	afTint[4];
+float	afEnv[4];
+int		nSampler;
+int		nLoop;
+
+	if ( mpNormalMapRenderPixelShader == NULL )
+	{
+		return( FALSE );
+	}
+	mpEngineDevice->GetPixelShader( &pCurrentShader );
+	bUsingModelShader = ( pCurrentShader == mpNormalMapRenderPixelShader ) ? TRUE : FALSE;
+	if ( pCurrentShader != NULL )
+	{
+		pCurrentShader->Release();
+	}
+	if ( !bUsingModelShader )
+	{
+		return( FALSE );
+	}
+
+	afEnv[0] = 0.0f;
+	afEnv[1] = pafSurface[2];
+	afEnv[2] = 0.0f;
+	afEnv[3] = 7531.0f;		// the shader's gate: registers are shared, so a stale gSurface alone can't switch a draw onto this path
+	nSampler = ModelMaterialsSurfaceSamplerIndex();
+	if ( ( nSampler >= 0 ) &&
+		 ( msnModelEnvCube >= 0 ) &&
+		 ( msaxEnvCubes[msnModelEnvCube].pCube != NULL ) )
+	{
+		for ( nLoop = 0; nLoop < (int)NUM_SURFACE_SAMPLER_STATES; nLoop++ )
+		{
+			mpEngineDevice->GetSamplerState( nSampler, msaxSurfaceSamplerStates[nLoop], &msaulSurfaceSamplerSaved[nLoop] );
+		}
+		mpEngineDevice->SetTexture( nSampler, msaxEnvCubes[msnModelEnvCube].pCube );
+		mpEngineDevice->SetSamplerState( nSampler, D3DSAMP_ADDRESSU, D3DTADDRESS_CLAMP );
+		mpEngineDevice->SetSamplerState( nSampler, D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP );
+		mpEngineDevice->SetSamplerState( nSampler, D3DSAMP_ADDRESSW, D3DTADDRESS_CLAMP );
+		mpEngineDevice->SetSamplerState( nSampler, D3DSAMP_MINFILTER, D3DTEXF_LINEAR );
+		mpEngineDevice->SetSamplerState( nSampler, D3DSAMP_MAGFILTER, D3DTEXF_LINEAR );
+		mpEngineDevice->SetSamplerState( nSampler, D3DSAMP_MIPFILTER, D3DTEXF_LINEAR );
+		msnSurfaceSamplerBound = nSampler;
+		afEnv[0] = 1.0f;
+		afEnv[2] = (float)( msaxEnvCubes[msnModelEnvCube].nLevels - 1 );
+	}
+
+	afSurface[0] = (float)nType;
+	afSurface[1] = pafSurface[0];
+	afSurface[2] = pafSurface[1];
+	afSurface[3] = pafSurface[2] * afEnv[2];
+	afTint[0] = pafSurface[3];
+	afTint[1] = pafSurface[4];
+	afTint[2] = pafSurface[5];
+	afTint[3] = pafSurface[6];
+	ModelMaterialsShaderSetFloat4( "gSurface", afSurface );
+	ModelMaterialsShaderSetFloat4( "gSurfaceTint", afTint );
+	ModelMaterialsShaderSetFloat4( "gSurfaceEnv", afEnv );
+	ModelMaterialsShaderSetFloat4( "gSurfaceTune", msafModelSurfaceTune );
+
+	if ( nType == ModelMaterialData::SURFACE_GLASS )
+	{
+		// Premultiplied: the shader's colour already holds its own share, and alpha is how much of what's behind it hides
+		for ( nLoop = 0; nLoop < (int)NUM_SURFACE_GLASS_STATES; nLoop++ )
+		{
+			mpEngineDevice->GetRenderState( msaxSurfaceGlassStates[nLoop], &msaulSurfaceGlassSaved[nLoop] );
+		}
+		mpEngineDevice->SetRenderState( D3DRS_ALPHABLENDENABLE, TRUE );
+		mpEngineDevice->SetRenderState( D3DRS_SRCBLEND, D3DBLEND_ONE );
+		mpEngineDevice->SetRenderState( D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA );
+		mpEngineDevice->SetRenderState( D3DRS_BLENDOP, D3DBLENDOP_ADD );
+		mpEngineDevice->SetRenderState( D3DRS_SEPARATEALPHABLENDENABLE, FALSE );
+		mpEngineDevice->SetRenderState( D3DRS_ALPHATESTENABLE, FALSE );
+		mpEngineDevice->SetRenderState( D3DRS_ZWRITEENABLE, TRUE );
+		msbSurfaceGlassActive = TRUE;
+	}
+	msbSurfaceActive = TRUE;
+	return( TRUE );
+}
+#endif // TUD9
+
+void	ModelMaterialsEndSurface( void )
+{
+#ifdef TUD9
+static const float	safOff[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+int		nLoop;
+
+	if ( !msbSurfaceActive )
+	{
+		return;
+	}
+	ModelMaterialsShaderSetFloat4( "gSurface", safOff );
+	ModelMaterialsShaderSetFloat4( "gSurfaceEnv", safOff );
+	if ( msnSurfaceSamplerBound >= 0 )
+	{
+		mpEngineDevice->SetTexture( msnSurfaceSamplerBound, NULL );
+		for ( nLoop = 0; nLoop < (int)NUM_SURFACE_SAMPLER_STATES; nLoop++ )
+		{
+			mpEngineDevice->SetSamplerState( msnSurfaceSamplerBound, msaxSurfaceSamplerStates[nLoop], msaulSurfaceSamplerSaved[nLoop] );
+		}
+		msnSurfaceSamplerBound = NOTFOUND;
+	}
+	if ( msbSurfaceGlassActive )
+	{
+		for ( nLoop = 0; nLoop < (int)NUM_SURFACE_GLASS_STATES; nLoop++ )
+		{
+			mpEngineDevice->SetRenderState( msaxSurfaceGlassStates[nLoop], msaulSurfaceGlassSaved[nLoop] );
+		}
+		msbSurfaceGlassActive = FALSE;
+	}
+	msbSurfaceActive = FALSE;
+#endif
+}
+
+BOOL	ModelMaterialsSurfacesEnabled( void )
+{
+	return( msbModelSurfacesEnabled );
+}
+
+#ifdef TUD9
+static LPGRAPHICSPIXELSHADER			mspStoredPixelShader = NULL;
+static LPGRAPHICSVERTEXSHADER			mspStoredVertexShader = NULL;
+static IDirect3DVertexDeclaration9*		mspStoredVertexDecl = NULL;
+static DWORD							msulStoredFVF = 0;
+static BOOL								msbShaderStateStored = FALSE;
+#endif
+
+/***************************************************************************
+ * Function    : EngineStoreShaderState
+ * Description : Keeps the bound shaders, vertex declaration and FVF for EngineRestoreShaderState (one level)
+ ***************************************************************************/
+void	EngineStoreShaderState( void )
+{
+#ifdef TUD9
+	if ( mpEngineDevice == NULL )
+	{
+		return;
+	}
+	if ( msbShaderStateStored )
+	{
+		// Unmatched store: drop the older one
+		SAFE_RELEASE( mspStoredPixelShader );
+		SAFE_RELEASE( mspStoredVertexShader );
+		SAFE_RELEASE( mspStoredVertexDecl );
+	}
+	mpEngineDevice->GetPixelShader( &mspStoredPixelShader );
+	mpEngineDevice->GetVertexShader( &mspStoredVertexShader );
+	mpEngineDevice->GetVertexDeclaration( &mspStoredVertexDecl );
+	mpEngineDevice->GetFVF( &msulStoredFVF );
+	msbShaderStateStored = TRUE;
+#endif
+}
+
+/***************************************************************************
+ * Function    : EngineRestoreShaderState
+ * Description : Puts back what EngineStoreShaderState kept. Nothing if it wasn't called
+ ***************************************************************************/
+void	EngineRestoreShaderState( void )
+{
+#ifdef TUD9
+	if ( ( mpEngineDevice == NULL ) || ( !msbShaderStateStored ) )
+	{
+		return;
+	}
+	mpEngineDevice->SetPixelShader( mspStoredPixelShader );
+	mpEngineDevice->SetVertexShader( mspStoredVertexShader );
+	// Setting a declaration replaces the FVF and the other way round: whichever was in use goes back last
+	if ( msulStoredFVF != 0 )
+	{
+		mpEngineDevice->SetFVF( msulStoredFVF );
+	}
+	else if ( mspStoredVertexDecl != NULL )
+	{
+		mpEngineDevice->SetVertexDeclaration( mspStoredVertexDecl );
+	}
+	SAFE_RELEASE( mspStoredPixelShader );
+	SAFE_RELEASE( mspStoredVertexShader );
+	SAFE_RELEASE( mspStoredVertexDecl );
+	msbShaderStateStored = FALSE;
+#endif
+}
+
+void	EngineSetModelSurfaces( BOOL bEnable )
+{
+	msbModelSurfacesEnabled = bEnable;
+}
+
+void	EngineSetModelSurfaceTuning( float fReflect, float fSunSharpness, float fSunStrength, float fGlassOpacity )
+{
+	msafModelSurfaceTune[0] = fReflect;
+	msafModelSurfaceTune[1] = fSunSharpness;
+	msafModelSurfaceTune[2] = fSunStrength;
+	msafModelSurfaceTune[3] = fGlassOpacity;
+}
+
+void	ModelMaterialData::SetSurface( int nType, float fFacing, float fEdge, float fBlur, float fTintRed, float fTintGreen, float fTintBlue, float fOpacity )
+{
+	if ( ( nType < SURFACE_NONE ) || ( nType >= NUM_SURFACE_TYPES ) )
+	{
+		nType = SURFACE_NONE;
+	}
+	m_nSurfaceType = nType;
+	m_afSurface[0] = fFacing;
+	m_afSurface[1] = fEdge;
+	m_afSurface[2] = fBlur;
+	m_afSurface[3] = fTintRed;
+	m_afSurface[4] = fTintGreen;
+	m_afSurface[5] = fTintBlue;
+	m_afSurface[6] = fOpacity;
+}
+
+bool	ModelMaterialData::IsActiveGlass( void )
+{
+	return( ( m_nSurfaceType == SURFACE_GLASS ) && ( msbModelSurfacesEnabled ) );
+}
+
+void	ModelSetMaterialSurface( int nModelHandle, int nMaterialNum, int nType, float fFacing, float fEdge, float fBlur, float fTintRed, float fTintGreen, float fTintBlue, float fOpacity )
+{
+ModelMaterialData*	pMaterial = FindMaterialFromHandle( nModelHandle, nMaterialNum );
+
+	if ( pMaterial )
+	{
+		pMaterial->SetSurface( nType, fFacing, fEdge, fBlur, fTintRed, fTintGreen, fTintBlue, fOpacity );
+	}
+}
+
+int		EngineCreateEnvCube( int nSize )
+{
+#ifdef TUD9
+IDirect3DCubeTexture9*	pCube = NULL;
+int		nLoop;
+int		nLevels = 1;
+HRESULT	hr;
+
+	if ( ( mpEngineDevice == NULL ) || ( nSize < 4 ) || ( nSize > 512 ) || ( ( nSize & ( nSize - 1 ) ) != 0 ) )
+	{
+		return( NOTFOUND );
+	}
+	for ( nLoop = 0; nLoop < ENGINE_MAX_ENV_CUBES; nLoop++ )
+	{
+		if ( msaxEnvCubes[nLoop].pCube == NULL ) break;
+	}
+	if ( nLoop == ENGINE_MAX_ENV_CUBES )
+	{
+		return( NOTFOUND );
+	}
+	while ( ( nSize >> nLevels ) > 0 )
+	{
+		nLevels++;
+	}
+	// Never D3DPOOL_MANAGED: the device is D3D9Ex (BuildAndRun.md 4.4 in The Universal)
+	hr = mpEngineDevice->CreateCubeTexture( nSize, nLevels, D3DUSAGE_DYNAMIC, D3DFMT_A8R8G8B8, D3DPOOL_DEFAULT, &pCube, NULL );
+	if ( FAILED( hr ) || ( pCube == NULL ) )
+	{
+		return( NOTFOUND );
+	}
+	msaxEnvCubes[nLoop].pCube = pCube;
+	msaxEnvCubes[nLoop].nSize = nSize;
+	msaxEnvCubes[nLoop].nLevels = (int)pCube->GetLevelCount();
+	msaxEnvCubes[nLoop].bTarget = FALSE;
+	msaxEnvCubes[nLoop].bAutoMips = FALSE;
+	return( nLoop );
+#else
+	return( NOTFOUND );
+#endif
+}
+
+int		EngineCreateEnvCubeTarget( int nSize )
+{
+#ifdef TUD9
+IDirect3DCubeTexture9*	pCube = NULL;
+int		nLoop;
+int		nLevels = 1;
+HRESULT	hr;
+BOOL	bAutoMips = TRUE;
+
+	if ( ( mpEngineDevice == NULL ) || ( nSize < 4 ) || ( nSize > 1024 ) || ( ( nSize & ( nSize - 1 ) ) != 0 ) )
+	{
+		return( NOTFOUND );
+	}
+	for ( nLoop = 0; nLoop < ENGINE_MAX_ENV_CUBES; nLoop++ )
+	{
+		if ( msaxEnvCubes[nLoop].pCube == NULL ) break;
+	}
+	if ( nLoop == ENGINE_MAX_ENV_CUBES )
+	{
+		return( NOTFOUND );
+	}
+	while ( ( nSize >> nLevels ) > 0 )
+	{
+		nLevels++;
+	}
+	hr = mpEngineDevice->CreateCubeTexture( nSize, 0, D3DUSAGE_RENDERTARGET | D3DUSAGE_AUTOGENMIPMAP, D3DFMT_A8R8G8B8, D3DPOOL_DEFAULT, &pCube, NULL );
+	if ( ( hr == D3DOK_NOAUTOGEN ) || FAILED( hr ) || ( pCube == NULL ) )
+	{
+		// No automatic mips on this device: one level, so blur has nothing to pick from
+		if ( pCube != NULL )
+		{
+			pCube->Release();
+			pCube = NULL;
+		}
+		bAutoMips = FALSE;
+		nLevels = 1;
+		hr = mpEngineDevice->CreateCubeTexture( nSize, 1, D3DUSAGE_RENDERTARGET, D3DFMT_A8R8G8B8, D3DPOOL_DEFAULT, &pCube, NULL );
+		if ( FAILED( hr ) || ( pCube == NULL ) )
+		{
+			return( NOTFOUND );
+		}
+	}
+	if ( bAutoMips )
+	{
+		pCube->SetAutoGenFilterType( D3DTEXF_LINEAR );
+	}
+	msaxEnvCubes[nLoop].pCube = pCube;
+	msaxEnvCubes[nLoop].nSize = nSize;
+	msaxEnvCubes[nLoop].nLevels = nLevels;
+	msaxEnvCubes[nLoop].bTarget = TRUE;
+	msaxEnvCubes[nLoop].bAutoMips = bAutoMips;
+	return( nLoop );
+#else
+	return( NOTFOUND );
+#endif
+}
+
+BOOL	EngineEnvCubeBeginFace( int nHandle, int nFace )
+{
+#ifdef TUD9
+D3DVIEWPORT9	xViewport;
+
+	if ( ( nHandle < 0 ) || ( nHandle >= ENGINE_MAX_ENV_CUBES ) || ( nFace < 0 ) || ( nFace > 5 ) ||
+		 ( msaxEnvCubes[nHandle].pCube == NULL ) || ( msaxEnvCubes[nHandle].bTarget == FALSE ) ||
+		 ( mspEnvCubeFaceSurface != NULL ) )
+	{
+		return( FALSE );
+	}
+	if ( FAILED( msaxEnvCubes[nHandle].pCube->GetCubeMapSurface( (D3DCUBEMAP_FACES)nFace, 0, &mspEnvCubeFaceSurface ) ) )
+	{
+		mspEnvCubeFaceSurface = NULL;
+		return( FALSE );
+	}
+	mpEngineDevice->GetViewport( &msxEnvCubeSavedViewport );
+	mpEngineDevice->GetRenderTarget( 0, &mspEnvCubeSavedTarget );
+	mpEngineDevice->GetDepthStencilSurface( &mspEnvCubeSavedDepth );
+	mpEngineDevice->SetRenderTarget( 0, mspEnvCubeFaceSurface );
+	mpEngineDevice->SetDepthStencilSurface( NULL );
+	xViewport.X = 0;
+	xViewport.Y = 0;
+	xViewport.Width = msaxEnvCubes[nHandle].nSize;
+	xViewport.Height = msaxEnvCubes[nHandle].nSize;
+	xViewport.MinZ = 0.0f;
+	xViewport.MaxZ = 1.0f;
+	mpEngineDevice->SetViewport( &xViewport );
+	return( TRUE );
+#else
+	return( FALSE );
+#endif
+}
+
+void	EngineEnvCubeEndFace( int nHandle )
+{
+#ifdef TUD9
+	if ( mspEnvCubeFaceSurface == NULL )
+	{
+		return;
+	}
+	mpEngineDevice->SetRenderTarget( 0, mspEnvCubeSavedTarget );
+	mpEngineDevice->SetDepthStencilSurface( mspEnvCubeSavedDepth );
+	mpEngineDevice->SetViewport( &msxEnvCubeSavedViewport );
+	if ( mspEnvCubeSavedTarget != NULL )
+	{
+		mspEnvCubeSavedTarget->Release();
+		mspEnvCubeSavedTarget = NULL;
+	}
+	if ( mspEnvCubeSavedDepth != NULL )
+	{
+		mspEnvCubeSavedDepth->Release();
+		mspEnvCubeSavedDepth = NULL;
+	}
+	mspEnvCubeFaceSurface->Release();
+	mspEnvCubeFaceSurface = NULL;
+	if ( ( nHandle >= 0 ) && ( nHandle < ENGINE_MAX_ENV_CUBES ) &&
+		 ( msaxEnvCubes[nHandle].pCube != NULL ) && ( msaxEnvCubes[nHandle].bAutoMips ) )
+	{
+		msaxEnvCubes[nHandle].pCube->GenerateMipSubLevels();
+	}
+#endif
+}
+
+#ifdef TUD9
+// The depth buffer EngineEnvCubeBeginSceneFace draws with: one, the size of the last cube it was asked for
+static IDirect3DSurface9*	mspEnvCubeSceneDepth = NULL;
+static int					msnEnvCubeSceneDepthSize = 0;
+#endif
+
+BOOL	EngineEnvCubeBeginSceneFace( int nHandle, int nFace, uint32 ulClearCol )
+{
+#ifdef TUD9
+int		nSize;
+
+	if ( ( nHandle < 0 ) || ( nHandle >= ENGINE_MAX_ENV_CUBES ) || ( msaxEnvCubes[nHandle].pCube == NULL ) )
+	{
+		return( FALSE );
+	}
+	nSize = msaxEnvCubes[nHandle].nSize;
+	if ( ( mspEnvCubeSceneDepth != NULL ) && ( msnEnvCubeSceneDepthSize != nSize ) )
+	{
+		mspEnvCubeSceneDepth->Release();
+		mspEnvCubeSceneDepth = NULL;
+	}
+	if ( mspEnvCubeSceneDepth == NULL )
+	{
+		if ( FAILED( mpEngineDevice->CreateDepthStencilSurface( nSize, nSize, D3DFMT_D24S8, D3DMULTISAMPLE_NONE, 0, TRUE, &mspEnvCubeSceneDepth, NULL ) ) )
+		{
+			mspEnvCubeSceneDepth = NULL;
+			if ( FAILED( mpEngineDevice->CreateDepthStencilSurface( nSize, nSize, D3DFMT_D16, D3DMULTISAMPLE_NONE, 0, TRUE, &mspEnvCubeSceneDepth, NULL ) ) )
+			{
+				mspEnvCubeSceneDepth = NULL;
+				return( FALSE );
+			}
+		}
+		msnEnvCubeSceneDepthSize = nSize;
+	}
+	if ( EngineEnvCubeBeginFace( nHandle, nFace ) == FALSE )
+	{
+		return( FALSE );
+	}
+	mpEngineDevice->SetDepthStencilSurface( mspEnvCubeSceneDepth );
+	// (No stencil clear: the D16 fallback has none, and clearing one it lacks fails the whole Clear)
+	mpEngineDevice->Clear( 0, NULL, D3DCLEAR_TARGET | D3DCLEAR_ZBUFFER, ulClearCol, 1.0f, 0 );
+	return( TRUE );
+#else
+	return( FALSE );
+#endif
+}
+
+void	EngineEnvCubeFreeSceneDepth( void )
+{
+#ifdef TUD9
+	if ( mspEnvCubeSceneDepth != NULL )
+	{
+		mspEnvCubeSceneDepth->Release();
+		mspEnvCubeSceneDepth = NULL;
+	}
+	msnEnvCubeSceneDepthSize = 0;
+#endif
+}
+
+BOOL	EngineUpdateEnvCube( int nHandle, const uint32* pulFaces )
+{
+#ifdef TUD9
+ENGINE_ENV_CUBE*	pxCube;
+uint32*		pulLevel;
+uint32*		pulNext;
+int		nFace;
+int		nLevel;
+int		nSize;
+int		nX;
+int		nY;
+int		nChannel;
+
+	if ( ( nHandle < 0 ) || ( nHandle >= ENGINE_MAX_ENV_CUBES ) || ( pulFaces == NULL ) )
+	{
+		return( FALSE );
+	}
+	pxCube = &msaxEnvCubes[nHandle];
+	if ( ( pxCube->pCube == NULL ) || ( pxCube->bTarget ) )
+	{
+		return( FALSE );
+	}
+	pulLevel = (uint32*)( SystemMalloc( pxCube->nSize * pxCube->nSize * sizeof( uint32 ) ) );
+	pulNext = (uint32*)( SystemMalloc( pxCube->nSize * pxCube->nSize * sizeof( uint32 ) ) );
+	if ( ( pulLevel == NULL ) || ( pulNext == NULL ) )
+	{
+		if ( pulLevel ) SystemFree( pulLevel );
+		if ( pulNext ) SystemFree( pulNext );
+		return( FALSE );
+	}
+
+	for ( nFace = 0; nFace < 6; nFace++ )
+	{
+		nSize = pxCube->nSize;
+		memcpy( pulLevel, pulFaces + ( nFace * nSize * nSize ), nSize * nSize * sizeof( uint32 ) );
+		for ( nLevel = 0; nLevel < pxCube->nLevels; nLevel++ )
+		{
+		D3DLOCKED_RECT	xLocked;
+
+			// No D3DLOCK_DISCARD: on a dynamic cube it discards the whole texture, so every face and level written before this one
+			// is lost (seen: only one cube face kept its colours). Updates are rare, so the stall doesn't matter
+			if ( SUCCEEDED( pxCube->pCube->LockRect( (D3DCUBEMAP_FACES)nFace, nLevel, &xLocked, NULL, 0 ) ) )
+			{
+				for ( nY = 0; nY < nSize; nY++ )
+				{
+					memcpy( (byte*)( xLocked.pBits ) + ( nY * xLocked.Pitch ), pulLevel + ( nY * nSize ), nSize * sizeof( uint32 ) );
+				}
+				pxCube->pCube->UnlockRect( (D3DCUBEMAP_FACES)nFace, nLevel );
+			}
+			// The next level: a box filter of this one (each face on its own; the seams don't show at these sizes)
+			if ( nSize > 1 )
+			{
+			int		nHalf = nSize / 2;
+
+				for ( nY = 0; nY < nHalf; nY++ )
+				{
+					for ( nX = 0; nX < nHalf; nX++ )
+					{
+					uint32	aul[4];
+					uint32	ulOut = 0;
+
+						aul[0] = pulLevel[( ( nY * 2 ) * nSize ) + ( nX * 2 )];
+						aul[1] = pulLevel[( ( nY * 2 ) * nSize ) + ( nX * 2 ) + 1];
+						aul[2] = pulLevel[( ( ( nY * 2 ) + 1 ) * nSize ) + ( nX * 2 )];
+						aul[3] = pulLevel[( ( ( nY * 2 ) + 1 ) * nSize ) + ( nX * 2 ) + 1];
+						for ( nChannel = 0; nChannel < 32; nChannel += 8 )
+						{
+						uint32	ulSum = ( ( aul[0] >> nChannel ) & 0xFF ) + ( ( aul[1] >> nChannel ) & 0xFF ) +
+										( ( aul[2] >> nChannel ) & 0xFF ) + ( ( aul[3] >> nChannel ) & 0xFF );
+
+							ulOut |= ( ( ( ulSum + 2 ) / 4 ) & 0xFF ) << nChannel;
+						}
+						pulNext[( nY * nHalf ) + nX] = ulOut;
+					}
+				}
+				memcpy( pulLevel, pulNext, nHalf * nHalf * sizeof( uint32 ) );
+				nSize = nHalf;
+			}
+		}
+	}
+	SystemFree( pulLevel );
+	SystemFree( pulNext );
+	return( TRUE );
+#else
+	return( FALSE );
+#endif
+}
+
+void	EngineReleaseEnvCube( int* pnHandle )
+{
+#ifdef TUD9
+	if ( ( pnHandle != NULL ) &&
+		 ( *pnHandle >= 0 ) &&
+		 ( *pnHandle < ENGINE_MAX_ENV_CUBES ) )
+	{
+		if ( msnModelEnvCube == *pnHandle )
+		{
+			msnModelEnvCube = NOTFOUND;
+		}
+		if ( msaxEnvCubes[*pnHandle].pCube != NULL )
+		{
+			msaxEnvCubes[*pnHandle].pCube->Release();
+			msaxEnvCubes[*pnHandle].pCube = NULL;
+		}
+		*pnHandle = NOTFOUND;
+	}
+#else
+	if ( pnHandle ) *pnHandle = NOTFOUND;
+#endif
+}
+
+void	EngineSetModelEnvCube( int nHandle )
+{
+#ifdef TUD9
+	if ( ( nHandle < 0 ) || ( nHandle >= ENGINE_MAX_ENV_CUBES ) || ( msaxEnvCubes[nHandle].pCube == NULL ) )
+	{
+		nHandle = NOTFOUND;
+	}
+	msnModelEnvCube = nHandle;
+#endif
+}
+
 void	ModelMaterialsEndRelief( void )
 {
 #ifdef TUD9
@@ -1184,6 +1856,11 @@ int	ret = NO_CHANGES;
 	// If this is the shadowmap first pass, we only care about the main diffuse texture
 	if ( ModelRenderingIsShadowPass() == TRUE )
 	{
+		// Glass casts no shadow (only while surfaces are on: otherwise it's an ordinary material)
+		if ( IsActiveGlass() )
+		{
+			return( ret | SKIP_DRAW );
+		}
 		// Opt-in: a double-sided material casts from both sides (leaf cards and fronds facing away from the light).
 		// The caller turns culling back on when it sees DOUBLESIDED_ACTIVATED
 		if ( ( m_bDoubleSided ) && ( ModelRenderingIsShadowPassDoubleSided() == TRUE ) )
@@ -1455,6 +2132,18 @@ int	ret = NO_CHANGES;
 #endif
 
 	}
+
+#ifdef TUD9
+	// Reflective and glass surfaces (chunk 0x21), only while the app has them on and this draw is using the model shader
+	if ( ( m_nSurfaceType != SURFACE_NONE ) &&
+		 ( msbModelSurfacesEnabled ) )
+	{
+		if ( ModelMaterialsBeginSurface( m_nSurfaceType, m_afSurface ) == TRUE )
+		{
+			ret |= SURFACE_ACTIVATED;
+		}
+	}
+#endif
 	return( ret );
 }
 

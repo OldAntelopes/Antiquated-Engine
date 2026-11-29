@@ -47,6 +47,8 @@ enum
 	ATM_CHUNKID_SKELETAL_ANIM_LINKS,	// 0x1E - Linked animation files (ATM_SKELETAL_ANIM_LINK_ENTRY per element)
 	ATM_CHUNKID_MATERIAL_RELIEF,		// 0x1F - Height maps for materials (see ATMFormat.md)
 	ATM_CHUNKID_MATERIAL_CHANNELS,		// 0x20 - Materials lit by a state channel, e.g. a vehicle's brake lamps (see ATMFormat.md)
+	ATM_CHUNKID_MATERIAL_SURFACE,		// 0x21 - Reflective and glass materials: paint, metal, glass (see ATMFormat.md)
+	ATM_CHUNKID_MATERIAL_PHYSICS_SURFACE,	// 0x22 - What vehicles drive on: tarmac, grass, gravel... (see ATMFormat.md)
 	ATM_MAX_CHUNKID,
 	
 	ATM_CHUNKID_MODEL_SEPARATOR = 255,		// Always at end of list

@@ -159,6 +159,49 @@ extern	void	EngineClearModelMaterialChannels( void );
 // Opt-in: adds this colour to the emissive of everything the model shader (ATMMaterial) draws until it's set back to 0, which
 // is the default. For highlighting one model: set it, draw the model, set it to 0. Fixed-function draws don't get it
 extern	void	EngineSetModelEmissiveBoost( float fRed, float fGreen, float fBlue );
+// Opt-in: sends the last material's colours (diffuse, ambient, specular, emissive, power) to the model shader again. The engine
+// only sends them when a material differs from the last, so an app whose other shaders write those registers (The Universal's
+// landscape pass) calls this after them; otherwise the next models keep whatever was left there
+extern	void	EngineResendModelMaterial( void );
+// Opt-in: reflective and glass surfaces (ATMFormat.md, chunk 0x21: paint with a clear coat, metal, glass). Needs the app's
+// ATMMaterial pixel shader to have the surface path (gSurface, envCubeSampler): The Universal's does. Off by default, so those
+// materials draw with their ordinary Texture Material look, in the order they always have. While on, a model draws its glass
+// after its other materials (blended, depth writes on, a double sided one far side first), and glass casts no shadow.
+extern	void	EngineSetModelSurfaces( BOOL bEnable );
+// Tuning sent with every surface draw (the shader's gSurfaceTune): reflection strength (1), the sun highlight's sharpness as a
+// power (400) and strength (1.5), and a scale on glass opacity (1). The defaults are in brackets
+extern	void	EngineSetModelSurfaceTuning( float fReflect, float fSunSharpness, float fSunStrength, float fGlassOpacity );
+// Sets a surface on a model's material, as chunk 0x21 would (nType 0 removes it): for models built in code and for tools.
+// nType 1 paint, 2 metal, 3 glass; the rest as in ATMFormat.md
+extern	void	ModelSetMaterialSurface( int nModelHandle, int nMaterialNum, int nType, float fFacing, float fEdge, float fBlur, float fTintRed, float fTintGreen, float fTintBlue, float fOpacity );
+// Environment cubes for reflections, made and filled by the app (The Universal builds one from its sky). DX9 only; each is
+// a dynamic default-pool cube with a full mip chain, so it survives a D3D9Ex reset and isn't in the texture table (EngineFree
+// doesn't touch it). Create returns a handle, or NOTFOUND. Update takes nSize x nSize ARGB pixels for each of the six faces in
+// D3D's order (+X, -X, +Y, -Y, +Z, -Z, each row by row from the top) and makes the mips from them. Set makes one the cube
+// the model shader reflects (NOTFOUND = none: surfaces then show only the sun's highlight).
+#define		ENGINE_MAX_ENV_CUBES		4
+extern	int		EngineCreateEnvCube( int nSize );
+extern	BOOL	EngineUpdateEnvCube( int nHandle, const uint32* pulFaces );
+extern	void	EngineReleaseEnvCube( int* pnHandle );
+extern	void	EngineSetModelEnvCube( int nHandle );
+// A cube the app draws into instead (The Universal: its sky, one face at a time). A render target with mips the device makes
+// (D3DUSAGE_AUTOGENMIPMAP where supported, else one level); Update doesn't work on it. BeginFace makes face nFace (0-5, D3D's
+// order) the render target with no depth buffer, keeping what was there; EndFace puts it back and remakes the mips. The caller
+// sets its own view and projection for the face: 90 degrees, square, looking along the face's axis with D3D's up for it
+extern	int		EngineCreateEnvCubeTarget( int nSize );
+extern	BOOL	EngineEnvCubeBeginFace( int nHandle, int nFace );
+extern	void	EngineEnvCubeEndFace( int nHandle );
+// The same as BeginFace, for drawing a whole scene into the face: binds a depth buffer the cube's size (made on first use,
+// kept for the next face; D24S8, else D16) and clears the face to ulClearCol and the depth to 1 (not the stencil). End it
+// with EndFace.
+// FreeSceneDepth lets that depth buffer go (the app calls it when it drops its scene cube)
+extern	BOOL	EngineEnvCubeBeginSceneFace( int nHandle, int nFace, uint32 ulClearCol );
+extern	void	EngineEnvCubeFreeSceneDepth( void );
+// Keeps the bound vertex and pixel shaders, vertex declaration and FVF, and puts them back. One level, not a stack. For a
+// RENDER_FLAGS_NO_STATE_CHANGE draw that must leave them as it found them: a model's wheels and turrets still draw with their
+// own materials, and a specular-only material binds the model shader without unbinding it (the model icons use it)
+extern	void	EngineStoreShaderState( void );
+extern	void	EngineRestoreShaderState( void );
 // How many separate lamps the model has on this channel, with the middle and facing of up to nMax of them in model space. Faces touching
 // at a corner are one lamp. Reads the mesh, so call it once per model, not per frame.
 extern	int		ModelGetMaterialChannelLamps( int nModelHandle, int nChannel, VECT* pxPositions, VECT* pxNormals, int nMax );

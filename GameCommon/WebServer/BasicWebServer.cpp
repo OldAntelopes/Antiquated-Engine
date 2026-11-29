@@ -29,6 +29,21 @@ int		nRet = TCPConnections::InitialiseTCPListener( nPort );
 	return( nRet );
 }
 
+//---------------------------------------------------------------------------
+// BasicWebServerInitOnAddress
+//   As BasicWebServerInit, listening on one local address (network byte order)
+//---------------------------------------------------------------------------
+int			BasicWebServerInitOnAddress( int nPort, unsigned long ulBindAddress )
+{
+int		nRet = TCPConnections::InitialiseTCPListener( (ushort)nPort, ulBindAddress );
+
+	if ( nRet >= 0 )
+	{
+		DefaultPageRequestHandlerInit();
+	}
+	return( nRet );
+}
+
 int		BasicWebServerUpdate( void )
 {
 	TCPConnections::Update();

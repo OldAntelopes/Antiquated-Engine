@@ -60,7 +60,16 @@ extern void				SysGetLocalTime( SYS_LOCALTIME* pMem );		// Date/time
 extern void				SysGetUTCTime( SYS_LOCALTIME* pMem );		// (This assumes the local machine as the clock set right.. )
 extern uint32			SysGetTimeLong(void ); // returns time in seconds (from 1,jan 1970 or whateva)
 extern uint32			SysGetTick( void );		// millisecond tick
-extern u64				SysGetMicrosecondTick( void );		
+extern u64				SysGetMicrosecondTick( void );
+
+// A fixed clock, for rendering video offline (Windows only, off by default). While on, SysGetTick and SysGetMicrosecondTick
+// stop following real time: they start from the real time when it's turned on and move on only by ullStepMicroseconds at
+// each SysFixedClockStep (the app calls it once a rendered frame), so every frame is exactly one step of game time however
+// long it took to draw. 0 turns it off; the clock then jumps forward to real time. SysGetRealMicrosecondTick always reads real time
+extern void				SysFixedClockStart( u64 ullStepMicroseconds );
+extern void				SysFixedClockStep( void );
+extern BOOL				SysFixedClockIsOn( void );
+extern u64				SysGetRealMicrosecondTick( void );
 extern void				SysGetLocalTimeFromUnixTimestamp( uint32 ulUnixTime, SYS_LOCALTIME* pTime );
 extern uint32			SysGetUnixTimestampFromLocalTime( SYS_LOCALTIME* pTime );
 extern float			SysGetFrameDelta();

@@ -58,6 +58,19 @@ public:
 		SPECULARMAP_ACTIVATED = 0x10,
 		DOUBLESIDED_ACTIVATED = 0x20,
 		RELIEF_ACTIVATED = 0x40,
+		SURFACE_ACTIVATED = 0x80,		// a reflective or glass surface: call ModelMaterialsEndSurface after the draw
+		SKIP_DRAW = 0x100,				// don't draw this material in this pass (glass in a shadow pass)
+	};
+
+	// Surface types (ATMFormat.md, chunk 0x21)
+	enum eSURFACE_TYPES
+	{
+		SURFACE_NONE,
+		SURFACE_PAINT,
+		SURFACE_METAL,
+		SURFACE_GLASS,
+
+		NUM_SURFACE_TYPES
 	};
 
 	typedef struct
@@ -127,6 +140,18 @@ public:
 	int				GetReliefTextureHeight( void ) { return( m_nReliefTextureHeight ); }
 	// Tools keep the file data, so they can save it again
 	void			SetReliefSource( byte* pbMem, int nMemSize );
+
+	// What the ground is for vehicles on this material's faces (ATMFormat.md, chunk 0x22: 1 tarmac, 3 grass, 4 gravel...). 0 = not said
+	void			SetPhysicsSurface( int nSurface ) { m_nPhysicsSurface = nSurface; }
+	int				GetPhysicsSurface( void ) { return( m_nPhysicsSurface ); }
+
+	// A reflective or glass surface (ATMFormat.md, chunk 0x21; EngineSetModelSurfaces). Type 0 = an ordinary material
+	void			SetSurface( int nType, float fFacing, float fEdge, float fBlur, float fTintRed, float fTintGreen, float fTintBlue, float fOpacity );
+	int				GetSurfaceType( void ) { return( m_nSurfaceType ); }
+	// Facing, edge, blur, tint R, G, B, opacity
+	const float*	GetSurfaceParams( void ) { return( m_afSurface ); }
+	// Glass draws late and casts no shadow, but only while the app has surfaces on: otherwise it's an ordinary material
+	bool			IsActiveGlass( void );
 	byte*			GetReliefSource( int* pnSize ) { *pnSize = m_nReliefSourceSize; return( m_pReliefSource ); }
 
 	TEXTURE_HANDLE	GetTexture( int texnum ) { return( m_aTexChannels[texnum].mhTexture ); }
@@ -157,6 +182,10 @@ private:
 	MATERIAL_COLOUR		m_aColours[NUM_COLOUR_CHANNELS];
 	float				m_specularPower;
 	bool				m_bDoubleSided;
+
+	int					m_nSurfaceType;
+	float				m_afSurface[7];
+	int					m_nPhysicsSurface;
 
 	TEXTURE_HANDLE		m_hReliefTexture;
 	float				m_fReliefDepth;
@@ -189,6 +218,10 @@ extern void		ModelMaterialShaderSetMaterialProperties( MATERIAL_COLOUR* pxDiffus
 extern void		ModelMaterialsEnableLighting( BOOL bLightingEnable );
 // Puts things back after a draw with a relief material (Apply returned RELIEF_ACTIVATED)
 extern void		ModelMaterialsEndRelief( void );
+// Puts things back after a draw with a reflective or glass surface (Apply returned SURFACE_ACTIVATED)
+extern void		ModelMaterialsEndSurface( void );
+// TRUE while the app has reflective and glass surfaces on (EngineSetModelSurfaces)
+extern BOOL		ModelMaterialsSurfacesEnabled( void );
 
 // Pixel shader variants of the model material shader (opt-in; nothing changes until an app adds one). A variant is the app's
 // ATMMaterial.psh compiled again with szDefine set to 1 (e.g. The Universal's landscape-only build), labelled szLabel for draw

@@ -21,6 +21,8 @@ Layering
               CodeUtil   (platform layer, strings, files, archives, profiling)
               Browser    (tiny HTML renderer "NoddyBrowser" -> UniversalBrowser.lib; rarely used)
               Lua, Bullet (LinearMath/BulletCollision/BulletDynamics) - vendored, built from Pub\Libraries.sln
+              Opus, SpeexDsp (Pub\LibCode\Opus, SpeexDsp; headers Pub\Include\opus, speex) - vendored C libs in
+                             Pub\Libraries.sln, used only by GameCommon\Voice (Voice\Voice.md)
 
 Rules of thumb:
 - Lower layers never include higher ones. CodeUtil knows nothing of Interface; Interface knows nothing of Engine
@@ -148,6 +150,8 @@ See GameCommon\Readme.md for the module list. Additional notes:
 - **Physics** wraps Bullet (`btBulletWorldImporter` etc are vendored Bullet extras). BulletFileLoader is vendored.
 - **WebServer\Tcp4u** and **tcp4u** are vendored copies of the tcp4u library.
 - **Util\cJSON.c**, **Util\Blowfish** are vendored. (`Pub\LibCode\Interface\Common\cJSON.c` is another copy.)
+- **Voice** is first-party (from Mitgames' MitVoice) but needs the vendored Opus and SpeexDsp libs; its tests live in
+  The Universal's UniTests (Voice\Voice.md).
 
 
 Samples & Tools

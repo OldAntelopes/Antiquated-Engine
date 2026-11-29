@@ -186,6 +186,31 @@ typedef struct
 
 } MATERIAL_CHANNEL_ENTRY;
 
+// Chunk 0x21, Material Surface (ATMFormat.md). The same header as chunk 0x20
+typedef struct
+{
+	BYTE	bMaterialNum;
+	BYTE	bSurfaceType;		// ModelMaterialData::eSURFACE_TYPES: 1 paint, 2 metal, 3 glass
+	BYTE	bFlags;				// Currently unused, 0
+	BYTE	bPad;
+	float	fFacing;			// Reflection facing the viewer, 0-1
+	float	fEdge;				// Reflection at a grazing angle, 0-1
+	float	fBlur;				// 0 mirror - 1 soft
+	float	afTint[3];			// R,G,B
+	float	fOpacity;			// Glass only
+
+} MATERIAL_SURFACE_ENTRY;		// 32 bytes
+
+// Chunk 0x22, Material Physics Surface (ATMFormat.md). The same header as chunk 0x20
+typedef struct
+{
+	BYTE	bMaterialNum;
+	BYTE	bSurface;			// 1 tarmac, 2 kerb, 3 grass, 4 gravel... (ATMFormat.md); 0 = not said
+	BYTE	bFlags;				// Currently unused, 0
+	BYTE	bPad;
+
+} MATERIAL_PHYSICS_SURFACE_ENTRY;		// 4 bytes
+
 
 typedef struct
 {
@@ -1121,6 +1146,118 @@ int		nNumEntries = 0;
 
 
 /***************************************************************************
+ * Function    : ModelExportChunkMaterialSurface
+ * Description : Writes back which materials are paint, metal or glass (ATMFormat.md, chunk 0x21)
+ ***************************************************************************/
+byte*		ModelExportChunkMaterialSurface( MODEL_RENDER_DATA* pxModelData, int nChunkNum, int* pnSize, int* pnElements )
+{
+ModelMaterialData*	pMaterial;
+MATERIAL_CHANNEL_CHUNKHEADER*	pHeader;
+MATERIAL_SURFACE_ENTRY*			pEntry;
+byte*	pbChunkMem;
+int		nLoop;
+int		nTotalSize;
+int		nNumEntries = 0;
+
+	for ( nLoop = 0; nLoop < pxModelData->xStats.nNumMaterials; nLoop++ )
+	{
+		pMaterial = FindMaterial( pxModelData, nLoop );
+		if ( ( pMaterial ) && ( pMaterial->GetSurfaceType() != ModelMaterialData::SURFACE_NONE ) )
+		{
+			nNumEntries++;
+		}
+	}
+	if ( nNumEntries == 0 )
+	{
+		return( NULL );
+	}
+
+	nTotalSize = sizeof( MATERIAL_CHANNEL_CHUNKHEADER ) + ( nNumEntries * sizeof( MATERIAL_SURFACE_ENTRY ) );
+	pbChunkMem = (byte*)( SystemMalloc( nTotalSize ) );
+	memset( pbChunkMem, 0, nTotalSize );
+	pHeader = (MATERIAL_CHANNEL_CHUNKHEADER*)( pbChunkMem );
+	pHeader->bNumEntries = (BYTE)nNumEntries;
+	pHeader->bSizeOfHeader = sizeof( MATERIAL_CHANNEL_CHUNKHEADER );
+	pHeader->bSizeOfEntry = sizeof( MATERIAL_SURFACE_ENTRY );
+	pEntry = (MATERIAL_SURFACE_ENTRY*)( pbChunkMem + sizeof( MATERIAL_CHANNEL_CHUNKHEADER ) );
+
+	for ( nLoop = 0; nLoop < pxModelData->xStats.nNumMaterials; nLoop++ )
+	{
+		pMaterial = FindMaterial( pxModelData, nLoop );
+		if ( ( pMaterial ) && ( pMaterial->GetSurfaceType() != ModelMaterialData::SURFACE_NONE ) )
+		{
+		const float*	pafSurface = pMaterial->GetSurfaceParams();
+
+			pEntry->bMaterialNum = (BYTE)nLoop;
+			pEntry->bSurfaceType = (BYTE)pMaterial->GetSurfaceType();
+			pEntry->fFacing = pafSurface[0];
+			pEntry->fEdge = pafSurface[1];
+			pEntry->fBlur = pafSurface[2];
+			pEntry->afTint[0] = pafSurface[3];
+			pEntry->afTint[1] = pafSurface[4];
+			pEntry->afTint[2] = pafSurface[5];
+			pEntry->fOpacity = pafSurface[6];
+			pEntry++;
+		}
+	}
+	*pnSize = nTotalSize;
+	*pnElements = 1;
+	return( pbChunkMem );
+}
+
+/***************************************************************************
+ * Function    : ModelExportChunkMaterialPhysicsSurface
+ * Description : Writes back what vehicles drive on for each material that says (ATMFormat.md, chunk 0x22)
+ ***************************************************************************/
+byte*		ModelExportChunkMaterialPhysicsSurface( MODEL_RENDER_DATA* pxModelData, int nChunkNum, int* pnSize, int* pnElements )
+{
+ModelMaterialData*	pMaterial;
+MATERIAL_CHANNEL_CHUNKHEADER*	pHeader;
+MATERIAL_PHYSICS_SURFACE_ENTRY*	pEntry;
+byte*	pbChunkMem;
+int		nLoop;
+int		nTotalSize;
+int		nNumEntries = 0;
+
+	for ( nLoop = 0; nLoop < pxModelData->xStats.nNumMaterials; nLoop++ )
+	{
+		pMaterial = FindMaterial( pxModelData, nLoop );
+		if ( ( pMaterial ) && ( pMaterial->GetPhysicsSurface() != 0 ) )
+		{
+			nNumEntries++;
+		}
+	}
+	if ( nNumEntries == 0 )
+	{
+		return( NULL );
+	}
+
+	nTotalSize = sizeof( MATERIAL_CHANNEL_CHUNKHEADER ) + ( nNumEntries * sizeof( MATERIAL_PHYSICS_SURFACE_ENTRY ) );
+	pbChunkMem = (byte*)( SystemMalloc( nTotalSize ) );
+	memset( pbChunkMem, 0, nTotalSize );
+	pHeader = (MATERIAL_CHANNEL_CHUNKHEADER*)( pbChunkMem );
+	pHeader->bNumEntries = (BYTE)nNumEntries;
+	pHeader->bSizeOfHeader = sizeof( MATERIAL_CHANNEL_CHUNKHEADER );
+	pHeader->bSizeOfEntry = sizeof( MATERIAL_PHYSICS_SURFACE_ENTRY );
+	pEntry = (MATERIAL_PHYSICS_SURFACE_ENTRY*)( pbChunkMem + sizeof( MATERIAL_CHANNEL_CHUNKHEADER ) );
+
+	for ( nLoop = 0; nLoop < pxModelData->xStats.nNumMaterials; nLoop++ )
+	{
+		pMaterial = FindMaterial( pxModelData, nLoop );
+		if ( ( pMaterial ) && ( pMaterial->GetPhysicsSurface() != 0 ) )
+		{
+			pEntry->bMaterialNum = (BYTE)nLoop;
+			pEntry->bSurface = (BYTE)pMaterial->GetPhysicsSurface();
+			pEntry++;
+		}
+	}
+	*pnSize = nTotalSize;
+	*pnElements = 1;
+	return( pbChunkMem );
+}
+
+
+/***************************************************************************
  * Function    : ModelExportChunkAttachData
  * Params      :
  * Description : 
@@ -1965,6 +2102,10 @@ byte*		ModelExportBuildChunk( MODEL_RENDER_DATA* pxModelData, int nChunkNum, int
 		return( ModelExportChunkMaterialRelief( pxModelData, nChunkNum, pnSize, pnElements ) );
 	case ATM_CHUNKID_MATERIAL_CHANNELS:
 		return( ModelExportChunkMaterialChannels( pxModelData, nChunkNum, pnSize, pnElements ) );
+	case ATM_CHUNKID_MATERIAL_SURFACE:
+		return( ModelExportChunkMaterialSurface( pxModelData, nChunkNum, pnSize, pnElements ) );
+	case ATM_CHUNKID_MATERIAL_PHYSICS_SURFACE:
+		return( ModelExportChunkMaterialPhysicsSurface( pxModelData, nChunkNum, pnSize, pnElements ) );
 	case ATM_CHUNKID_BASIC_CONTENTS:
 		return( ModelExportChunkBasicContents( pxModelData, nChunkNum, pnSize, pnElements ) );
 		break;
@@ -2897,6 +3038,84 @@ int		nLoop;
 
 
 /***************************************************************************
+ * Function    : ModelLoadProcessChunkMaterialSurface
+ * Description : Paint, metal and glass materials (ATMFormat.md, chunk 0x21). Comes after the material chunk has been loaded
+ ***************************************************************************/
+void	ModelLoadProcessChunkMaterialSurface( MODEL_RENDER_DATA* pxModelData, ATM_CHUNK_HEADER* pxChunkHeader, byte* pbMem )
+{
+MATERIAL_CHANNEL_CHUNKHEADER*	pHeader = (MATERIAL_CHANNEL_CHUNKHEADER*)( pbMem );
+MATERIAL_SURFACE_ENTRY*			pEntry;
+ModelMaterialData*				pMaterial;
+byte*	pbRunner = pbMem + pHeader->bSizeOfHeader;
+byte*	pbEnd = pbMem + ( pxChunkHeader->nNumElementsInChunk * pxChunkHeader->nSizeOfElement );
+int		nLoop;
+
+	if ( pHeader->bSizeOfEntry < sizeof( MATERIAL_SURFACE_ENTRY ) )
+	{
+		return;
+	}
+	for ( nLoop = 0; nLoop < pHeader->bNumEntries; nLoop++ )
+	{
+		if ( ( pbRunner + pHeader->bSizeOfEntry ) > pbEnd )
+		{
+			return;
+		}
+		pEntry = (MATERIAL_SURFACE_ENTRY*)( pbRunner );
+		pbRunner += pHeader->bSizeOfEntry;
+
+		pMaterial = pxModelData->pMaterialData;
+		while ( ( pMaterial ) && ( pMaterial->GetAttrib() != pEntry->bMaterialNum ) )
+		{
+			pMaterial = pMaterial->GetNext();
+		}
+		if ( pMaterial )
+		{
+			pMaterial->SetSurface( pEntry->bSurfaceType, pEntry->fFacing, pEntry->fEdge, pEntry->fBlur,
+								   pEntry->afTint[0], pEntry->afTint[1], pEntry->afTint[2], pEntry->fOpacity );
+		}
+	}
+}
+
+/***************************************************************************
+ * Function    : ModelLoadProcessChunkMaterialPhysicsSurface
+ * Description : What vehicles drive on, per material (ATMFormat.md, chunk 0x22). Comes after the material chunk has been loaded
+ ***************************************************************************/
+void	ModelLoadProcessChunkMaterialPhysicsSurface( MODEL_RENDER_DATA* pxModelData, ATM_CHUNK_HEADER* pxChunkHeader, byte* pbMem )
+{
+MATERIAL_CHANNEL_CHUNKHEADER*	pHeader = (MATERIAL_CHANNEL_CHUNKHEADER*)( pbMem );
+MATERIAL_PHYSICS_SURFACE_ENTRY*	pEntry;
+ModelMaterialData*				pMaterial;
+byte*	pbRunner = pbMem + pHeader->bSizeOfHeader;
+byte*	pbEnd = pbMem + ( pxChunkHeader->nNumElementsInChunk * pxChunkHeader->nSizeOfElement );
+int		nLoop;
+
+	if ( pHeader->bSizeOfEntry < sizeof( MATERIAL_PHYSICS_SURFACE_ENTRY ) )
+	{
+		return;
+	}
+	for ( nLoop = 0; nLoop < pHeader->bNumEntries; nLoop++ )
+	{
+		if ( ( pbRunner + pHeader->bSizeOfEntry ) > pbEnd )
+		{
+			return;
+		}
+		pEntry = (MATERIAL_PHYSICS_SURFACE_ENTRY*)( pbRunner );
+		pbRunner += pHeader->bSizeOfEntry;
+
+		pMaterial = pxModelData->pMaterialData;
+		while ( ( pMaterial ) && ( pMaterial->GetAttrib() != pEntry->bMaterialNum ) )
+		{
+			pMaterial = pMaterial->GetNext();
+		}
+		if ( pMaterial )
+		{
+			pMaterial->SetPhysicsSurface( pEntry->bSurface );
+		}
+	}
+}
+
+
+/***************************************************************************
  * Function    : ModelLoadProcessChunkAttributes
  * Params      : 
  * Description : The attributes chunk is a list of bytes, 1 per face, which defines the 
@@ -3463,6 +3682,12 @@ void	ModelLoadProcessATMChunkPass3( MODEL_RENDER_DATA* pxModelData, ATM_CHUNK_HE
 		break;
 	case ATM_CHUNKID_MATERIAL_CHANNELS:
 		ModelLoadProcessChunkMaterialChannels( pxModelData, pxChunkHeader, pbMem );
+		break;
+	case ATM_CHUNKID_MATERIAL_SURFACE:
+		ModelLoadProcessChunkMaterialSurface( pxModelData, pxChunkHeader, pbMem );
+		break;
+	case ATM_CHUNKID_MATERIAL_PHYSICS_SURFACE:
+		ModelLoadProcessChunkMaterialPhysicsSurface( pxModelData, pxChunkHeader, pbMem );
 		break;
 	case ATM_CHUNKID_COLOURS:
 		ModelLoadProcessChunkVertColours( pxModelData, pxChunkHeader, pbMem );

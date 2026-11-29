@@ -31,11 +31,14 @@ public:
 	void				GetEngineValues( int* pnGear, int* pnRPM );
 
 	void				RenderDebug( void );
+	// Multiplies how fast the wheel turns, from this frame on (a game's boost key). Default 1
+	void				SetSteeringRateScale( float fScale ) { mfSteeringRateScale = fScale; }
 private:
 	void	ApplySteering( float fDelta );
 
 	float		mfSteeringAngle;
 	float		mfSteeringSpeed;
+	float		mfSteeringRateScale;
 	float		mfWheelSpin;
 	BOOL		mbIsReverse;
 	BOOL		mbCanReverse;

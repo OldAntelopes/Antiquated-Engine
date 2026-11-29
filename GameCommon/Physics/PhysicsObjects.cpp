@@ -4,6 +4,7 @@
 #include "Rendering.h"
 
 #include "../../Pub/LibCode/Engine/ModelRendering.h"		// Cheeky
+#include "../../Pub/LibCode/Engine/ModelMaterialData.h"	// (each material's physics surface, chunk 0x22)
 
 #include "btBulletWorldImporter.h"
 #include "PhysicsWorld.h"
@@ -21,6 +22,7 @@ public:
 		mpNext = NULL;
 		mpCollisionShape =  NULL;
 		mpTriangleMesh = NULL;
+		mpbTriSurfaces = NULL;
 	}
 
 	btCollisionShape*	mpCollisionShape;
@@ -28,6 +30,7 @@ public:
 	int					mnHandleID;
 	PhysicsObject*		mpNext;
 	btTriangleMesh*		mpTriangleMesh;		// the triangles a btBvhTriangleMeshShape refers to (PhysicsObjectAddStaticModelMesh)
+	BYTE*				mpbTriSurfaces;		// each of those triangles' physics surface (ATMFormat.md chunk 0x22), or NULL if the model says none
 };
 
 
@@ -247,6 +250,46 @@ btVector3	inertia(0, 0, 0);
  * Description : A static triangle mesh, so concave shapes (an arch, a courtyard, a ramp's open side) are as modelled.
  *				 Reads the mesh's CPU copy of its triangles (EngineMesh::GetCollisionTris), not the vertex buffer
  ***************************************************************************/
+/***************************************************************************
+ * Function    : PhysicsObjectMakeTriSurfaces
+ * Params      : pxModelData - the sub-model physics reads; nNumTris - its triangles, in the mesh's order
+ * Returns     : One physics surface per triangle (ATMFormat.md chunk 0x22), malloc'd, or NULL when no material says one
+ *				 (every model before chunk 0x22), so nothing changes for them
+ ***************************************************************************/
+static BYTE*	PhysicsObjectMakeTriSurfaces( MODEL_RENDER_DATA* pxModelData, int nNumTris )
+{
+ModelMaterialData*	pMaterial;
+DWORD*	pulAttributes = NULL;
+BYTE	abSurface[256];
+BYTE*	pbSurfaces;
+BOOL	bAny = FALSE;
+int		nLoop;
+
+	memset( abSurface, 0, sizeof( abSurface ) );
+	for ( pMaterial = pxModelData->pMaterialData; pMaterial; pMaterial = pMaterial->GetNext() )
+	{
+		if ( ( pMaterial->GetPhysicsSurface() > 0 ) && ( pMaterial->GetAttrib() >= 0 ) && ( pMaterial->GetAttrib() < 256 ) )
+		{
+			abSurface[ pMaterial->GetAttrib() ] = (BYTE)pMaterial->GetPhysicsSurface();
+			bAny = TRUE;
+		}
+	}
+	if ( ( bAny == FALSE ) || ( nNumTris <= 0 ) ) return( NULL );
+
+	pxModelData->pxBaseMesh->LockAttributeBuffer( kLock_ReadOnly, (BYTE**)&pulAttributes );
+	if ( pulAttributes == NULL ) return( NULL );
+	pbSurfaces = (BYTE*)malloc( nNumTris );
+	if ( pbSurfaces )
+	{
+		for ( nLoop = 0; nLoop < nNumTris; nLoop++ )
+		{
+			pbSurfaces[nLoop] = ( pulAttributes[nLoop] < 256 ) ? abSurface[ pulAttributes[nLoop] ] : 0;
+		}
+	}
+	pxModelData->pxBaseMesh->UnlockAttributeBuffer();
+	return( pbSurfaces );
+}
+
 int		PhysicsObjectAddStaticModelMesh( int nModelHandle, const VECT* pxPos, float fZRot )
 {
 MODEL_RENDER_DATA*		pxModelData;
@@ -269,16 +312,19 @@ int				nLoop;
 	pxTris = pxModelData->pxBaseMesh->GetCollisionTris( pxModelData->xStats.nNumIndices );
 	if ( ( pxTris == NULL ) || ( pxTris->nNumTris <= 0 ) ) return( NOTFOUND );
 
+	// No vertex welding (addTriangle's last argument FALSE): btTriangleMesh welds with a linear search per vertex, which
+	// stalled the client for over a minute on a 41k-triangle racetrack. The BVH shape collides the same either way
 	pTriangleMesh = new btTriangleMesh();
 	for ( nLoop = 0; nLoop < pxTris->nNumTris; nLoop++ )
 	{
 	const VECT*		pxV = pxTris->pxVerts + ( nLoop * 3 );
 
-		pTriangleMesh->addTriangle( btVector3( pxV[0].x, pxV[0].y, pxV[0].z ), btVector3( pxV[1].x, pxV[1].y, pxV[1].z ), btVector3( pxV[2].x, pxV[2].y, pxV[2].z ), true );
+		pTriangleMesh->addTriangle( btVector3( pxV[0].x, pxV[0].y, pxV[0].z ), btVector3( pxV[1].x, pxV[1].y, pxV[1].z ), btVector3( pxV[2].x, pxV[2].y, pxV[2].z ), false );
 	}
 
 	pPhysicsObject = PhysicsObjectCreateNew();
 	pPhysicsObject->mpTriangleMesh = pTriangleMesh;
+	pPhysicsObject->mpbTriSurfaces = PhysicsObjectMakeTriSurfaces( pxModelData, pxTris->nNumTris );
 	pPhysicsObject->mpCollisionShape = new btBvhTriangleMeshShape( pTriangleMesh, true );
 
 	pMotionState = new btDefaultMotionState( btTransform( rotationQuat, btVector3( pxPos->x, pxPos->y, pxPos->z ) ) );
@@ -286,10 +332,58 @@ int				nLoop;
 	btRigidBody::btRigidBodyConstructionInfo   rigidBodyCI( 0.0f, pMotionState, pPhysicsObject->mpCollisionShape, btVector3( 0, 0, 0 ) );
 	rigidBodyCI.m_restitution = 0.0f;
 	pPhysicsObject->mpRigidBody = new btRigidBody( rigidBodyCI );
+	// So a ray's hit can find the triangles' surfaces (PhysicsWorldGetSurfaceBelow)
+	if ( pPhysicsObject->mpbTriSurfaces ) pPhysicsObject->mpRigidBody->setUserPointer( pPhysicsObject );
 
 	mpDynamicsWorld->addRigidBody( pPhysicsObject->mpRigidBody, COLLISION_FILTER_STATIC_OBJECT, COLLISION_FILTER_LOCAL_VEHICLE | COLLISION_FILTER_REMOTE_VEHICLE | COLLISION_FILTER_REMOTE_PREDICTION_VEHICLE | COLLISION_FILTER_WEAPON_RAY | COLLISION_FILTER_PHYSICS_OBJECTS );
 
 	return( pPhysicsObject->mnHandleID );
+}
+
+// A ray's nearest hit, keeping which triangle of a mesh shape it hit
+struct PhysicsSurfaceRayCallback : public btCollisionWorld::ClosestRayResultCallback
+{
+	PhysicsSurfaceRayCallback( const btVector3& xFrom, const btVector3& xTo ) : btCollisionWorld::ClosestRayResultCallback( xFrom, xTo ), mnTriangle( -1 ) {}
+
+	virtual btScalar	addSingleResult( btCollisionWorld::LocalRayResult& rayResult, bool normalInWorldSpace )
+	{
+		mnTriangle = ( rayResult.m_localShapeInfo ) ? rayResult.m_localShapeInfo->m_triangleIndex : -1;
+		return( btCollisionWorld::ClosestRayResultCallback::addSingleResult( rayResult, normalInWorldSpace ) );
+	}
+	int		mnTriangle;
+};
+
+/***************************************************************************
+ * Function    : PhysicsWorldGetSurfaceBelow
+ * Params      : pxPos - a point on or near the ground (a wheel's contact); fAbove, fBelow - how far up and down to look, m
+ * Returns     : The physics surface of the nearest landscape or static model face along that line (ATMFormat.md chunk 0x22:
+ *				 1 tarmac, 3 grass, 4 gravel...), 0 if it hit something that doesn't say, -1 if it hit nothing
+ * Description : One ray, so call it a few times a frame (once per wheel), not per triangle
+ ***************************************************************************/
+int		PhysicsWorldGetSurfaceBelow( const VECT* pxPos, float fAbove, float fBelow )
+{
+btVector3	xFrom( pxPos->x, pxPos->y, pxPos->z + fAbove );
+btVector3	xTo( pxPos->x, pxPos->y, pxPos->z - fBelow );
+
+	if ( mpDynamicsWorld == NULL ) return( -1 );
+	{
+	PhysicsSurfaceRayCallback	rayCallback( xFrom, xTo );
+	const PhysicsObject*		pObject;
+
+		rayCallback.m_collisionFilterMask = COLLISION_FILTER_LANDSCAPE | COLLISION_FILTER_STATIC_OBJECT;
+		rayCallback.m_collisionFilterGroup = COLLISION_FILTER_WEAPON_RAY;
+		mpDynamicsWorld->rayTest( xFrom, xTo, rayCallback );
+		if ( rayCallback.hasHit() == false ) return( -1 );
+
+		pObject = (const PhysicsObject*)( rayCallback.m_collisionObject->getUserPointer() );
+		if ( ( pObject == NULL ) || ( pObject->mpbTriSurfaces == NULL ) ||
+			 ( pObject->mpTriangleMesh == NULL ) ||
+			 ( rayCallback.mnTriangle < 0 ) || ( rayCallback.mnTriangle >= pObject->mpTriangleMesh->getNumTriangles() ) )
+		{
+			return( 0 );
+		}
+		return( pObject->mpbTriSurfaces[ rayCallback.mnTriangle ] );
+	}
 }
 
 /***************************************************************************
@@ -693,3 +787,106 @@ BOOL		PhysicsLandscapeGenerationComplete( void )
 }
 
 extern void		PhysicsLandscapeGenerationCancel( void );
+
+
+/***************************************************************************
+ * Function    : PhysicsObjectAddVehicleProxyBox
+ * Params      : pxSize - full size; fMass - kg; fRestitution, fFriction - its contact properties
+ * Returns     : the physics object handle, or NOTFOUND
+ * Description : A box for a vehicle simulated elsewhere (PhysicsObjects.h). In the physics objects' group, which the
+ *				 local vehicle's chassis collides with but its wheel rays don't, and it collides only with the local
+ *				 vehicle, so nothing else in the world sees it
+ ***************************************************************************/
+int		PhysicsObjectAddVehicleProxyBox( const VECT* pxSize, float fMass, float fRestitution, float fFriction )
+{
+PhysicsObject*		pPhysicsObject;
+btDefaultMotionState* pMotionState;
+btVector3	inertia( 0, 0, 0 );
+
+	if ( mpDynamicsWorld == NULL ) return( NOTFOUND );
+	if ( fMass < 1.0f ) fMass = 1.0f;
+
+	pPhysicsObject = PhysicsObjectCreateNew();
+	pPhysicsObject->mpCollisionShape = new btBoxShape( btVector3( pxSize->x * 0.5f, pxSize->y * 0.5f, pxSize->z * 0.5f ) );
+	pPhysicsObject->mpCollisionShape->calculateLocalInertia( fMass, inertia );
+	pMotionState = new btDefaultMotionState( btTransform( btQuaternion( 0.0f, 0.0f, 0.0f, 1.0f ), btVector3( 0.0f, 0.0f, -10000.0f ) ) );
+
+	btRigidBody::btRigidBodyConstructionInfo   rigidBodyCI( fMass, pMotionState, pPhysicsObject->mpCollisionShape, inertia );
+	rigidBodyCI.m_restitution = fRestitution;
+	rigidBodyCI.m_friction = fFriction;
+	pPhysicsObject->mpRigidBody = new btRigidBody( rigidBodyCI );
+	pPhysicsObject->mpRigidBody->setFlags( pPhysicsObject->mpRigidBody->getFlags() | BT_DISABLE_WORLD_GRAVITY );
+	pPhysicsObject->mpRigidBody->setGravity( btVector3( 0.0f, 0.0f, 0.0f ) );
+	pPhysicsObject->mpRigidBody->setAngularFactor( 0.0f );
+	pPhysicsObject->mpRigidBody->setActivationState( DISABLE_DEACTIVATION );
+
+	mpDynamicsWorld->addRigidBody( pPhysicsObject->mpRigidBody, COLLISION_FILTER_PHYSICS_OBJECTS, COLLISION_FILTER_LOCAL_VEHICLE );
+
+	return( pPhysicsObject->mnHandleID );
+}
+
+/***************************************************************************
+ * Function    : PhysicsObjectDriveProxy
+ * Description : Steers a PhysicsObjectAddVehicleProxyBox towards where its vehicle is (PhysicsObjects.h)
+ ***************************************************************************/
+BOOL		PhysicsObjectDriveProxy( int hPhysicsObject, const VECT* pxTargetPos, const ENGINEQUATERNION* pxQuat, const VECT* pxTargetVel,
+									 float fFollowTime, float fMaxCorrectSpeed, float fSnapDist )
+{
+PhysicsObject*		pObject = PhysicsObjectFind( hPhysicsObject );
+btTransform		trans;
+btVector3		xGap;
+btVector3		xVel;
+btScalar		fGap;
+
+	if ( ( pObject == NULL ) || ( pObject->mpRigidBody == NULL ) ) return( FALSE );
+
+	trans = pObject->mpRigidBody->getCenterOfMassTransform();
+	xGap.setValue( pxTargetPos->x - trans.getOrigin().getX(), pxTargetPos->y - trans.getOrigin().getY(), pxTargetPos->z - trans.getOrigin().getZ() );
+	fGap = xGap.length();
+	trans.setRotation( btQuaternion( pxQuat->x, pxQuat->y, pxQuat->z, pxQuat->w ) );
+	xVel.setValue( pxTargetVel->x, pxTargetVel->y, pxTargetVel->z );
+
+	if ( fGap > fSnapDist )
+	{
+		trans.setOrigin( btVector3( pxTargetPos->x, pxTargetPos->y, pxTargetPos->z ) );
+	}
+	else if ( fGap > 0.0001f )
+	{
+	btScalar	fCorrect;
+
+		if ( fFollowTime < 0.001f ) fFollowTime = 0.001f;
+		fCorrect = fGap / fFollowTime;
+		if ( fCorrect > fMaxCorrectSpeed ) fCorrect = fMaxCorrectSpeed;
+		xVel += xGap * ( fCorrect / fGap );
+	}
+	pObject->mpRigidBody->setCenterOfMassTransform( trans );
+	pObject->mpRigidBody->getMotionState()->setWorldTransform( trans );
+	pObject->mpRigidBody->setLinearVelocity( xVel );
+	pObject->mpRigidBody->setAngularVelocity( btVector3( 0.0f, 0.0f, 0.0f ) );
+	pObject->mpRigidBody->activate( true );
+	return( TRUE );
+}
+
+/***************************************************************************
+ * Function    : PhysicsObjectSetContactResponse
+ * Description : TRUE: things bounce off the object as usual; FALSE: it stays in the world but is passed through
+ ***************************************************************************/
+BOOL		PhysicsObjectSetContactResponse( int hPhysicsObject, BOOL bOn )
+{
+PhysicsObject*		pObject = PhysicsObjectFind( hPhysicsObject );
+int				nFlags;
+
+	if ( ( pObject == NULL ) || ( pObject->mpRigidBody == NULL ) ) return( FALSE );
+
+	nFlags = pObject->mpRigidBody->getCollisionFlags();
+	if ( bOn )
+	{
+		nFlags &= ~btCollisionObject::CF_NO_CONTACT_RESPONSE;
+	}
+	else
+	{
+		nFlags |= btCollisionObject::CF_NO_CONTACT_RESPONSE;
+	}
+	pObject->mpRigidBody->setCollisionFlags( nFlags );
+	return( TRUE );
+}

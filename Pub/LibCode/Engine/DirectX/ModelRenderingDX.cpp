@@ -1026,8 +1026,43 @@ ENGINEMATERIAL		xBaseMaterial;
 		}
 
 		if ( nNumSubsetsToDraw < 1 ) nNumSubsetsToDraw = 1;
+
+		// With surfaces on (EngineSetModelSurfaces), a model with glass draws its other materials first and its glass after
+		// them. Otherwise one pass in material order, as always
+	int		nPass;
+	int		nNumPasses = 1;
+	BOOL	bSkipDraw;
+	BOOL	bIsGlass;
+
+		if ( ( ModelMaterialsSurfacesEnabled() == TRUE ) &&
+			 ( ( ulRenderFlags & RENDER_FLAGS_NO_STATE_CHANGE ) == 0 ) )
+		{
+			for ( pMaterialData = pxModelData->pMaterialData; pMaterialData != NULL; pMaterialData = pMaterialData->GetNext() )
+			{
+				if ( pMaterialData->IsActiveGlass() )
+				{
+					nNumPasses = 2;
+					break;
+				}
+			}
+		}
+
+		for ( nPass = 0; nPass < nNumPasses; nPass++ )
+		{
 		for ( matloop = 0; matloop < nNumSubsetsToDraw; matloop++ )
-		{	
+		{
+			bSkipDraw = FALSE;
+			bIsGlass = FALSE;
+			if ( nNumPasses > 1 )
+			{
+				pMaterialData = FindMaterial( pxModelData, matloop );
+				bIsGlass = ( ( pMaterialData ) && ( pMaterialData->IsActiveGlass() ) ) ? TRUE : FALSE;
+				if ( bIsGlass != ( ( nPass == 1 ) ? TRUE : FALSE ) )
+				{
+					continue;
+				}
+			}
+
 			// Apply material changes and set shaders if required
 			if ( ( ulRenderFlags & RENDER_FLAGS_NO_STATE_CHANGE) == 0 )
 			{
@@ -1036,6 +1071,10 @@ ENGINEMATERIAL		xBaseMaterial;
 				if ( pMaterialData )
 				{
 					ret = pMaterialData->Apply();
+					if ( ret & ModelMaterialData::SKIP_DRAW )
+					{
+						bSkipDraw = TRUE;
+					}
 				}
 			}
 
@@ -1044,10 +1083,31 @@ ENGINEMATERIAL		xBaseMaterial;
 				mpEngineDevice->GetTexture( 0, &mpRenderBaseTexture );
 			}
 
-			pxModelData->pxBaseMesh->DrawSubset( matloop );
+			if ( bSkipDraw )
+			{
+				// Glass in a shadow pass: nothing drawn
+			}
+			else if ( ( bIsGlass ) &&
+					  ( ret & ModelMaterialData::SURFACE_ACTIVATED ) &&
+					  ( ret & ModelMaterialData::DOUBLESIDED_ACTIVATED ) )
+			{
+				// Double sided glass: the far side first, then the near side over it
+				EngineEnableCulling( 2 );
+				pxModelData->pxBaseMesh->DrawSubset( matloop );
+				EngineEnableCulling( 1 );
+				pxModelData->pxBaseMesh->DrawSubset( matloop );
+			}
+			else
+			{
+				pxModelData->pxBaseMesh->DrawSubset( matloop );
+			}
 
 			if ( ret != 0 )
 			{
+				if ( ret & ModelMaterialData::SURFACE_ACTIVATED )
+				{
+					ModelMaterialsEndSurface();
+				}
 				// Restore standard blend modes, material etc if pMaterialData->Apply changed em..
 				if ( ret & ModelMaterialData::BLEND_RENDER_STATES_CHANGED )
 				{
@@ -1079,6 +1139,7 @@ ENGINEMATERIAL		xBaseMaterial;
 
 			}
 		} // end material for loop
+		} // end glass pass loop
 
 		nPolyCount = (pxModelData->xStats.nNumIndices/3);
 	}

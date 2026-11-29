@@ -23,6 +23,7 @@ List of GameCommon framework components
 - **Resources** : No idea
 - **UI** : Where the Pub/Interface library provides the basic 2d drawing functions, UI wraps these up for standard UI components like buttons, dropdowns etc
 - **Util** : Various basic regularly used utility functions, including cJSON.
+- **Voice** : The pure core of voice chat: jitter buffer and mix, silence detection, Opus packets, SpeexDSP echo cancelling. No device or network; needs the Opus and SpeexDsp libs. See Voice\Voice.md
 - **WebServer** : A very primitive C++ http/web API server. Use macros to register endpoints and etc.
 
 

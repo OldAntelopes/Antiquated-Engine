@@ -13,8 +13,8 @@ Working rules for AI agents
 
 - **Scope.** First-party code is Pub (except vendored headers/libs), GameCommon, Samples and Tools.
   Don't edit 3rdParty, Exe or Milkdrop unless explicitly asked. Treat vendored code inside first-party folders
-  as read-only too: Pub\Include\{Bullet*,LinearMath,DirectX,GL,curl,fbxsdk,jpg,png,steam,zlib,cJSON},
-  Pub\LibCode\Lua and lua-5.4.6, Pub\LibCode\Interface\Common\Font\stb_truetype.h (v1.26), GameCommon\tcp4u, GameCommon\WebServer\Tcp4u, GameCommon\BulletFileLoader,
+  as read-only too: Pub\Include\{Bullet*,LinearMath,DirectX,GL,curl,fbxsdk,jpg,png,steam,zlib,cJSON,opus,speex},
+  Pub\LibCode\Lua and lua-5.4.6, Pub\LibCode\Opus and SpeexDsp, Pub\LibCode\Interface\Common\Font\stb_truetype.h (v1.26), GameCommon\tcp4u, GameCommon\WebServer\Tcp4u, GameCommon\BulletFileLoader,
   GameCommon\Physics\bt*Importer*, cJSON.c copies, Util\Blowfish, Engine\CollisionMaths\.
 - **Interfaces are sacred.** Public functions, types, enum values and struct layouts in Pub\Include and the
   GameCommon module headers are used by shipped games (The Universal, Elemental). Add, don't change. See

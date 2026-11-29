@@ -477,8 +477,9 @@ bool	bHasStringsInThisLayer = false;
 	xRect.right = 0;
 	xRect.bottom = 0;
 
-	for ( mnCurrentRenderFont = 0; 	mnCurrentRenderFont < 8; mnCurrentRenderFont++ )
+	for ( mnCurrentRenderFont = 0; 	mnCurrentRenderFont < MAX_FONTS_IN_GAME; mnCurrentRenderFont++ )
 	{
+		if ( ( mnCurrentRenderFont >= 8 ) && ( mpFontDefs[mnCurrentRenderFont] == NULL ) ) continue;		// (fonts 8 up are only for apps that load them)
 		bHasStringsInThisLayer = false;
 
 		for ( nLoop = 0; nLoop < mnPosInTextBuffer; nLoop++ )

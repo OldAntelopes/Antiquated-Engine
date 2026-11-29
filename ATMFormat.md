@@ -87,12 +87,14 @@ Chunk Codes
 	0x1E	Skeletal Animation Links	(Experimental)
 	0x1F	Material Relief
 	0x20	Material Channels
+	0x21	Material Surface
+	0x22	Material Physics Surface
 	
 	0xFF	Chunk Separator
 
 **Chunk ID register.** This file is the single register of ATM chunk IDs for every reader and writer of the format:
 Antiquated's Engine and ModelConverter, and MitGames' Shared\MitAtm (agreed with the developer, 31 Oct 2026).
-- Add a new chunk to the list above, with its layout below, *before* any code writes it. **0x21 is the next free ID.**
+- Add a new chunk to the list above, with its layout below, *before* any code writes it. **0x23 is the next free ID.**
 - An ID means the same layout everywhere. Any reader may support a subset of the chunks and skip the rest, but no
   one reuses an ID or gives it a different layout.
 - The same goes for reserved and unused fields (such as the flags fields, the skeleton's bind rotation and the
@@ -491,5 +493,90 @@ with this as its emissive colour. Strengths apply to the draw, not the model, so
 	Channel 2	Brake. The Universal also lights these in white for reversing, with a colour it sets for the draw (EngineSetModelMaterialChannelColour)
 	Channel 3	Left indicator (reserved, nothing sets it yet)
 	Channel 4	Right indicator (reserved, nothing sets it yet)
+
+The numbers are the same for every model and app. Add new ones to this list.
+
+0x21	Material Surface
+------------------------------------
+Materials that reflect their surroundings or are glass: car paint with a clear coat, chrome and other metals, windows. Goes
+with the sub-model whose materials it names, so a model writes it in each level of detail that has those materials. A reader
+that doesn't know it (or an app that hasn't turned surfaces on, EngineSetModelSurfaces) draws those materials with their
+ordinary Texture Material look, so give them a sensible one there (below).
+ChunkHeader -> NumElements = 1  
+ChunkHeader -> SizeOfElement = The size of the whole chunk  
+
+Chunk starts with a custom header :  
+
+	0x0		[1 byte]		Number of entries
+	0x1		[1 byte]		Size of this header (4)
+	0x2		[1 byte]		Size of each entry (32). Loaders step by this, so fields can be appended
+	0x3		[1 byte]		Unused
+
+This header is followed, for each entry, by :  
+
+	0x0		[1 byte]		Material number
+	0x1		[1 byte]		Surface type, 1 to 3 (below). 0 = an ordinary material
+	0x2		[1 byte]		Flags (currently unused, 0)
+	0x3		[1 byte]		Unused
+	0x4		[4 bytes]		Reflection facing the viewer, 0-1 (float). The share of the surroundings reflected looking straight at the surface
+	0x8		[4 bytes]		Reflection at the edge, 0-1 (float). The share at a grazing angle. In between it follows Schlick's curve
+	0xC		[4 bytes]		Blur, 0-1 (float). 0 is a mirror, 1 a soft sheen
+	0x10	[12 bytes]		Tint R,G,B, 0-1 (floats). Paint and metal: multiplies the reflection (1,1,1 = none). Glass: its body colour
+	0x1C	[4 bytes]		Opacity, 0-1 (float). Glass only (0 = perfectly clear); grazing angles get more opaque by the reflection
+
+	Type 1	Paint: the material's own lit colour with a clear-coat reflection over it. Typically facing 0.04-0.08, edge 0.8-1, blur 0.1-0.3
+	Type 2	Metal: mostly reflection, tinted by the material's colour (texture x diffuse), so chrome is a white or grey material.
+			Typically facing 0.6-0.9, edge 1, blur 0-0.15 (brushed or dull metal higher)
+	Type 3	Glass: tinted, partly see-through, with a reflection and a sun highlight. Typically facing 0.04-0.08, edge 1, blur 0,
+			opacity 0.15-0.4, a dark grey-green or grey tint. Drawn after the model's other materials, with blending and depth
+			writes on, and casts no shadow. Double sided glass (Texture Material flag 0x2) draws its far side first
+
+Where a material has a specular map, its red channel masks the reflection (white = full, black = none), for paint with rust
+or a chrome strip in a painted texture.
+
+The look without this chunk, in the Texture Material chunk: paint and metal as their plain colour with a specular colour and
+power (chrome light grey with a strong highlight); glass as a dark, tinted, shiny surface (flag 0x1, a dark diffuse, a strong
+specular). Plan on that fallback glass drawing opaque: The Universal's model shader takes alpha from the texture only (diffuse
+alpha counts only with lighting off), so a blend type with a diffuse alpha doesn't make it see-through there. Only a texture with
+an alpha channel would.
+
+The surroundings come from an environment cube the app supplies (EngineSetModelEnvCube): The Universal builds a small one
+from its sky. With no cube, reflections are left out and only the sun highlight shows.
+
+
+0x22	Material Physics Surface
+------------------------------------
+What the ground is made of, for faces a vehicle drives on: tarmac, grass, gravel and so on. It names materials, so the faces
+using a material are that surface. Goes with the sub-model physics reads, normally the collision model (separator sub-model 7):
+a collision model's faces then need materials of their own (one per surface; untextured is fine), with this chunk naming them.
+Apps decide what each surface does (grip, drag, what the wheels throw up). A reader that doesn't know it treats every face
+as surface 0.
+ChunkHeader -> NumElements = 1  
+ChunkHeader -> SizeOfElement = The size of the whole chunk  
+
+Chunk starts with a custom header :  
+
+	0x0		[1 byte]		Number of entries
+	0x1		[1 byte]		Size of this header (4)
+	0x2		[1 byte]		Size of each entry (4). Loaders step by this, so fields can be appended
+	0x3		[1 byte]		Unused
+
+This header is followed, for each entry, by :  
+
+	0x0		[1 byte]		Material number
+	0x1		[1 byte]		Surface (below). 0 = not said: the app's default, as without the chunk
+	0x2		[1 byte]		Flags (currently unused, 0)
+	0x3		[1 byte]		Unused
+
+	Surface 1	Tarmac (roads, a race track)
+	Surface 2	Kerb (painted kerbs, rumble strips)
+	Surface 3	Grass
+	Surface 4	Gravel (a race track's gravel trap, a gravel drive)
+	Surface 5	Sand
+	Surface 6	Dirt (earth, mud, a dirt track)
+	Surface 7	Concrete
+	Surface 8	Snow
+	Surface 9	Ice
+	Surface 10	Water (shallow: a ford, a puddle)
 
 The numbers are the same for every model and app. Add new ones to this list.

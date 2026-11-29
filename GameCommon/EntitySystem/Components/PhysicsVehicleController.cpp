@@ -28,6 +28,7 @@ PhysicsVehicleControllerComponent::PhysicsVehicleControllerComponent()
 	mfWheelSpin = 0.0F;
 	mpPhysicsVehicle = NULL;
 	mfSteeringSpeed = 0.1f;
+	mfSteeringRateScale = 1.0f;
 	mbCanReverse = FALSE;				// These two were left uninitialised
 	mfBrakeReverseDelayTimer = 0.0f;
 	memset( matWheelTransforms, 0, sizeof( matWheelTransforms ) );
@@ -91,6 +92,28 @@ float	fCounterSteerSpeed;
 	{
 		fMaxAngle = fMaxAngle / ( 1.0f + ( fabsf( mpPhysicsVehicle->GetCurrentSpeedMPH() ) / pSetup->GetSteeringFadeMPH() ) );
 	}
+	// And no further than the tyres can follow at this speed, when a grip limit is set (off by default)
+	if ( pSetup->GetSteeringGripLimit() > 0.0f )
+	{
+	float	fSpeed = fabsf( mpPhysicsVehicle->GetCurrentSpeedMPH() ) * 0.44704f;		// m/s
+	float	fWheelbase = mpPhysicsVehicle->GetWheelbase();
+
+		if ( ( fSpeed > 1.0f ) && ( fWheelbase > 0.1f ) )
+		{
+		float	fGripAngle = atanf( ( fWheelbase * 9.81f * pSetup->GetFrictionSlip() * pSetup->GetSteeringGripLimit() ) / ( fSpeed * fSpeed ) );
+
+			if ( fGripAngle < fMaxAngle ) fMaxAngle = fGripAngle;
+		}
+	}
+	// Turning out from the middle takes about the ramp time to reach the lock there is now (off by default)
+	if ( pSetup->GetSteeringRampTime() > 0.0f )
+	{
+	float	fRampSpeed = fMaxAngle / pSetup->GetSteeringRampTime();
+
+		if ( fRampSpeed < fTurnSpeed ) fTurnSpeed = fRampSpeed;
+	}
+	// A game's boost key (SetSteeringRateScale, 1 by default)
+	fTurnSpeed *= mfSteeringRateScale;
 	// Steering back across the middle goes at least as fast as letting go would
 	fCounterSteerSpeed = ( fTurnSpeedWhenReturningToMiddle > fTurnSpeed ) ? fTurnSpeedWhenReturningToMiddle : fTurnSpeed;
 

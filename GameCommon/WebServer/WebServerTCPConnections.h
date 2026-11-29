@@ -8,6 +8,7 @@ class TCPConnections
 {
 public:
 	static int	InitialiseTCPListener( ushort uwPort );
+	static int	InitialiseTCPListener( ushort uwPort, unsigned long ulBindAddress );		// address in network byte order
 
 	static void	Update( void );
 

@@ -128,8 +128,9 @@ float	fTextScale;
 	glEnable (GL_TEXTURE_2D); 
 	glBlendFunc(GL_SRC_COLOR, GL_ONE_MINUS_SRC_COLOR );
 
-	for ( mnCurrentRenderFont = 0; 	mnCurrentRenderFont < 8; mnCurrentRenderFont++ )
+	for ( mnCurrentRenderFont = 0; 	mnCurrentRenderFont < MAX_FONTS_IN_GAME; mnCurrentRenderFont++ )
 	{
+		if ( ( mnCurrentRenderFont >= 8 ) && ( mpFontDefs[mnCurrentRenderFont] == NULL ) ) continue;		// (fonts 8 up are only for apps that load them)
 		for ( nLoop = 0; nLoop < mnPosInTextBuffer; nLoop++ )
 		{
 			if ( maxTextBuffer[ nLoop ].nLayer == nLayer )

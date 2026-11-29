@@ -3,7 +3,7 @@
 
 #include "../../DirectX/InterfaceTypesDX.h"
 
-#define		MAX_FONTS_IN_GAME		8
+#define		MAX_FONTS_IN_GAME		16		// Fonts 0-7 as before; 8-15 free for an app (The Universal: its newspaper's own fonts)
 #define		SIZE_OF_FONT_VERTEX_BUFFER		1020
 
 typedef struct
@@ -307,7 +307,7 @@ private:
 	IGRAPHICSVERTEXBUFFER*		mpxFontVertexBuffer2 = NULL;
 	IGRAPHICSVERTEXBUFFER*		mpxCurrentFontVertexBuffer = NULL;
 
-	CFontDef*	mpFontDefs[MAX_FONTS_IN_GAME] = { NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL };
+	CFontDef*	mpFontDefs[MAX_FONTS_IN_GAME] = { NULL };
 
 	FLATVERTEX*			mpFontVertices = NULL;
 	int					mnFontVertexIndex = 0;

@@ -895,13 +895,84 @@ BOOL		SysSetCurrentDir( const char* szDir )
 
 
 //-------------------------------------------------------
+// The fixed clock (System.h): off unless an app turns it on, for rendering video offline
+//--------------------------------------------------------
+static BOOL		msbSysFixedClockOn = FALSE;
+static u64		msullSysFixedClockNow = 0;			// microseconds
+static u64		msullSysFixedClockStep = 0;
+static u64		msullSysFixedClockLastRealStep = 0;		// real time of the last step: a stall guard
+
+//-------------------------------------------------------
+// Function : SysGetRealMicrosecondTick
+//   Real time in microseconds, whatever the fixed clock is doing
+//--------------------------------------------------------
+u64		SysGetRealMicrosecondTick( void )
+{
+__int64		u64CurrentTick;
+
+	if ( QueryPerformanceCounter ( (LARGE_INTEGER*)&u64CurrentTick ) )
+	{
+	__int64		u64ticksPerSecond;
+
+		QueryPerformanceFrequency( (LARGE_INTEGER*)&u64ticksPerSecond );
+
+		u64CurrentTick = (u64CurrentTick * 1000000) / u64ticksPerSecond;
+		return( (u64)( u64CurrentTick ) );
+	}
+	return( GetTickCount64() * 10000 );
+}
+
+void	SysFixedClockStart( u64 ullStepMicroseconds )
+{
+	if ( ullStepMicroseconds == 0 )
+	{
+		msbSysFixedClockOn = FALSE;
+		return;
+	}
+	if ( msbSysFixedClockOn == FALSE )
+	{
+		msullSysFixedClockNow = SysGetRealMicrosecondTick();
+	}
+	msullSysFixedClockLastRealStep = SysGetRealMicrosecondTick();
+	msullSysFixedClockStep = ullStepMicroseconds;
+	msbSysFixedClockOn = TRUE;
+}
+
+void	SysFixedClockStep( void )
+{
+	if ( msbSysFixedClockOn == TRUE )
+	{
+		msullSysFixedClockNow += msullSysFixedClockStep;
+		msullSysFixedClockLastRealStep = SysGetRealMicrosecondTick();
+	}
+}
+
+// An app that stops stepping (no frames drawn: minimised, a device lost) mustn't freeze: after a second of real time with no
+// step the clock steps by itself, once a second
+static u64	SysFixedClockRead( void )
+{
+	if ( SysGetRealMicrosecondTick() - msullSysFixedClockLastRealStep > 1000000 )
+	{
+		SysFixedClockStep();
+	}
+	return( msullSysFixedClockNow );
+}
+
+BOOL	SysFixedClockIsOn( void )
+{
+	return( msbSysFixedClockOn );
+}
+
+//-------------------------------------------------------
 // Function : SysGetMicrosecondTick				Win32Console Implementation
 //   Returns the number of microseconds (1/1,000,000ths of a second, 1000 microseconds = 1ms)
 //--------------------------------------------------------
 u64		SysGetMicrosecondTick( void )
 {
 __int64		u64CurrentTick;
-	
+
+	if ( msbSysFixedClockOn == TRUE ) return( SysFixedClockRead() );
+
 	if ( QueryPerformanceCounter ( (LARGE_INTEGER*)&u64CurrentTick ) )
 	{
 	__int64		u64ticksPerSecond;
@@ -922,7 +993,9 @@ __int64		u64CurrentTick;
 uint32	SysGetTick( void )
 {
 __int64		u64CurrentTick;
-	
+
+	if ( msbSysFixedClockOn == TRUE ) return( (uint32)( SysFixedClockRead() / 1000 ) );
+
 	if ( QueryPerformanceCounter ( (LARGE_INTEGER*)&u64CurrentTick ) )
 	{
 	__int64		u64ticksPerSecond;

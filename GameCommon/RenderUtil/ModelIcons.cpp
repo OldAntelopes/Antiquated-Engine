@@ -130,7 +130,11 @@ MODEL_STATS*		pxModelStats;
 	EngineSetTexture( 0, mhTexture );
 	EngineSetColourMode( 0, COLOUR_MODE_TEXTURE_MODULATE );
 	// TODO - We shouldnt need RENDER_FLAGS_NO_STATE_CHANGE here (but the trees on neander are an example why we might right now..)
+	// Wheels and turrets still draw with their own materials, and one with a specular map but no normal map leaves the model
+	// shader bound, which then drew the whole UI after the icon as flat fog colour. So the shaders go back as they were
+	EngineStoreShaderState();
 	ModelRender( mhModelHandle, &xPos, &xRot, RENDER_FLAGS_NO_STATE_CHANGE );
+	EngineRestoreShaderState();
 	EngineCameraSetViewAspectOverride( 0.0f );
 	EngineRestoreRenderTarget();
 	EngineCameraRestore();

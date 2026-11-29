@@ -1,0 +1,215 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <!-- Vendored Opus (Pub\LibCode\Opus\README.Antiquated.md): a C static library, Win32 only. Outputs Pub\Libs\OpusD.lib and Opus.lib -->
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|Win32">
+      <Configuration>Debug</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|Win32">
+      <Configuration>Release</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="..\LibCode\Opus\celt\bands.c" />
+    <ClCompile Include="..\LibCode\Opus\celt\celt.c" />
+    <ClCompile Include="..\LibCode\Opus\celt\celt_decoder.c" />
+    <ClCompile Include="..\LibCode\Opus\celt\celt_encoder.c" />
+    <ClCompile Include="..\LibCode\Opus\celt\celt_lpc.c" />
+    <ClCompile Include="..\LibCode\Opus\celt\cwrs.c" />
+    <ClCompile Include="..\LibCode\Opus\celt\entcode.c" />
+    <ClCompile Include="..\LibCode\Opus\celt\entdec.c" />
+    <ClCompile Include="..\LibCode\Opus\celt\entenc.c" />
+    <ClCompile Include="..\LibCode\Opus\celt\kiss_fft.c" />
+    <ClCompile Include="..\LibCode\Opus\celt\laplace.c" />
+    <ClCompile Include="..\LibCode\Opus\celt\mathops.c" />
+    <ClCompile Include="..\LibCode\Opus\celt\mdct.c" />
+    <ClCompile Include="..\LibCode\Opus\celt\modes.c" />
+    <ClCompile Include="..\LibCode\Opus\celt\pitch.c" />
+    <ClCompile Include="..\LibCode\Opus\celt\quant_bands.c" />
+    <ClCompile Include="..\LibCode\Opus\celt\rate.c" />
+    <ClCompile Include="..\LibCode\Opus\celt\vq.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\A2NLSF.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\CNG.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\HP_variable_cutoff.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\LPC_analysis_filter.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\LPC_fit.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\LPC_inv_pred_gain.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\LP_variable_cutoff.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\NLSF2A.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\NLSF_VQ.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\NLSF_VQ_weights_laroia.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\NLSF_decode.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\NLSF_del_dec_quant.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\NLSF_encode.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\NLSF_stabilize.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\NLSF_unpack.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\NSQ.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\NSQ_del_dec.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\PLC.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\VAD.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\VQ_WMat_EC.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\ana_filt_bank_1.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\biquad_alt.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\bwexpander.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\bwexpander_32.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\check_control_input.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\code_signs.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\control_SNR.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\control_audio_bandwidth.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\control_codec.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\debug.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\dec_API.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\decode_core.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\decode_frame.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\decode_indices.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\decode_parameters.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\decode_pitch.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\decode_pulses.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\decoder_set_fs.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\enc_API.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\encode_indices.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\encode_pulses.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\float\LPC_analysis_filter_FLP.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\float\LPC_inv_pred_gain_FLP.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\float\LTP_analysis_filter_FLP.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\float\LTP_scale_ctrl_FLP.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\float\apply_sine_window_FLP.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\float\autocorrelation_FLP.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\float\burg_modified_FLP.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\float\bwexpander_FLP.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\float\corrMatrix_FLP.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\float\encode_frame_FLP.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\float\energy_FLP.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\float\find_LPC_FLP.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\float\find_LTP_FLP.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\float\find_pitch_lags_FLP.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\float\find_pred_coefs_FLP.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\float\inner_product_FLP.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\float\k2a_FLP.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\float\noise_shape_analysis_FLP.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\float\pitch_analysis_core_FLP.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\float\process_gains_FLP.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\float\regularize_correlations_FLP.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\float\residual_energy_FLP.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\float\scale_copy_vector_FLP.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\float\scale_vector_FLP.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\float\schur_FLP.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\float\sort_FLP.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\float\warped_autocorrelation_FLP.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\float\wrappers_FLP.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\gain_quant.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\init_decoder.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\init_encoder.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\inner_prod_aligned.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\interpolate.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\lin2log.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\log2lin.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\pitch_est_tables.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\process_NLSFs.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\quant_LTP_gains.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\resampler.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\resampler_down2.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\resampler_down2_3.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\resampler_private_AR2.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\resampler_private_IIR_FIR.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\resampler_private_down_FIR.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\resampler_private_up2_HQ.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\resampler_rom.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\shell_coder.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\sigm_Q15.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\sort.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\stereo_LR_to_MS.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\stereo_MS_to_LR.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\stereo_decode_pred.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\stereo_encode_pred.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\stereo_find_predictor.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\stereo_quant_pred.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\sum_sqr_shift.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\table_LSF_cos.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\tables_LTP.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\tables_NLSF_CB_NB_MB.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\tables_NLSF_CB_WB.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\tables_gain.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\tables_other.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\tables_pitch_lag.c" />
+    <ClCompile Include="..\LibCode\Opus\silk\tables_pulses_per_block.c" />
+    <ClCompile Include="..\LibCode\Opus\src\analysis.c" />
+    <ClCompile Include="..\LibCode\Opus\src\extensions.c" />
+    <ClCompile Include="..\LibCode\Opus\src\mapping_matrix.c" />
+    <ClCompile Include="..\LibCode\Opus\src\mlp.c" />
+    <ClCompile Include="..\LibCode\Opus\src\mlp_data.c" />
+    <ClCompile Include="..\LibCode\Opus\src\opus.c" />
+    <ClCompile Include="..\LibCode\Opus\src\opus_decoder.c" />
+    <ClCompile Include="..\LibCode\Opus\src\opus_encoder.c" />
+    <ClCompile Include="..\LibCode\Opus\src\opus_multistream.c" />
+    <ClCompile Include="..\LibCode\Opus\src\opus_multistream_decoder.c" />
+    <ClCompile Include="..\LibCode\Opus\src\opus_multistream_encoder.c" />
+    <ClCompile Include="..\LibCode\Opus\src\opus_projection_decoder.c" />
+    <ClCompile Include="..\LibCode\Opus\src\opus_projection_encoder.c" />
+    <ClCompile Include="..\LibCode\Opus\src\repacketizer.c" />
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <VCProjectVersion>17.0</VCProjectVersion>
+    <Keyword>Win32Proj</Keyword>
+    <ProjectGuid>{0947612D-7C46-420D-90AA-AF6E86C4C131}</ProjectGuid>
+    <RootNamespace>Opus</RootNamespace>
+    <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'" Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <UseDebugLibraries>true</UseDebugLibraries>
+    <PlatformToolset>v143</PlatformToolset>
+    <CharacterSet>MultiByte</CharacterSet>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'" Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <UseDebugLibraries>false</UseDebugLibraries>
+    <PlatformToolset>v143</PlatformToolset>
+    <CharacterSet>MultiByte</CharacterSet>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <PropertyGroup Label="UserMacros" />
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+    <OutDir>$(MSBuildThisFileDirectory)..\Libs\</OutDir>
+    <TargetName>$(ProjectName)D</TargetName>
+    <IntDir>$(MSBuildThisFileDirectory)..\Objs\Debug\Opus_Debug\</IntDir>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+    <OutDir>$(MSBuildThisFileDirectory)..\Libs\</OutDir>
+    <IntDir>$(MSBuildThisFileDirectory)..\Objs\Release\Opus_Release\</IntDir>
+  </PropertyGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+    <ClCompile>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <Optimization>Disabled</Optimization>
+      <AdditionalIncludeDirectories>..\Include\opus;..\LibCode\Opus;..\LibCode\Opus\celt;..\LibCode\Opus\silk;..\LibCode\Opus\silk\float;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>WIN32;_DEBUG;_LIB;_CRT_SECURE_NO_WARNINGS;OPUS_BUILD;USE_ALLOCA;HAVE_LRINT;HAVE_LRINTF;DISABLE_DEBUG_FLOAT;ENABLE_HARDENING;PACKAGE_VERSION="1.5.2";comb_filter=opus_celt_comb_filter;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <RuntimeLibrary>MultiThreadedDebug</RuntimeLibrary>
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <MinimalRebuild>false</MinimalRebuild>
+      <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
+      <ProgramDataBaseFileName>$(IntDir)$(TargetName).pdb</ProgramDataBaseFileName>
+    </ClCompile>
+  </ItemDefinitionGroup>  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+    <ClCompile>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <Optimization>MaxSpeed</Optimization>
+      <AdditionalIncludeDirectories>..\Include\opus;..\LibCode\Opus;..\LibCode\Opus\celt;..\LibCode\Opus\silk;..\LibCode\Opus\silk\float;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>WIN32;NDEBUG;_LIB;_CRT_SECURE_NO_WARNINGS;OPUS_BUILD;USE_ALLOCA;HAVE_LRINT;HAVE_LRINTF;DISABLE_DEBUG_FLOAT;ENABLE_HARDENING;PACKAGE_VERSION="1.5.2";comb_filter=opus_celt_comb_filter;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <MinimalRebuild>false</MinimalRebuild>
+      <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
+      <ProgramDataBaseFileName>$(IntDir)$(TargetName).pdb</ProgramDataBaseFileName>
+    </ClCompile>
+  </ItemDefinitionGroup>  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+</Project>

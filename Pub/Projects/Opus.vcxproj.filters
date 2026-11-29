@@ -1,0 +1,430 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <Filter Include="celt">
+      <UniqueIdentifier>{b6622ee3-7cf0-47b7-b262-07456daa5cb3}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="silk">
+      <UniqueIdentifier>{a8c791e5-be95-4a6e-b3d4-ff45c77ec0ab}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="silk\float">
+      <UniqueIdentifier>{3fa865a6-444d-44d6-85fc-b0a54a83e652}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="src">
+      <UniqueIdentifier>{80f0d3fb-cbff-4db6-ba43-70f4bbdf713f}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="..\LibCode\Opus\celt\bands.c">
+      <Filter>celt</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\celt\celt.c">
+      <Filter>celt</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\celt\celt_decoder.c">
+      <Filter>celt</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\celt\celt_encoder.c">
+      <Filter>celt</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\celt\celt_lpc.c">
+      <Filter>celt</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\celt\cwrs.c">
+      <Filter>celt</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\celt\entcode.c">
+      <Filter>celt</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\celt\entdec.c">
+      <Filter>celt</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\celt\entenc.c">
+      <Filter>celt</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\celt\kiss_fft.c">
+      <Filter>celt</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\celt\laplace.c">
+      <Filter>celt</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\celt\mathops.c">
+      <Filter>celt</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\celt\mdct.c">
+      <Filter>celt</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\celt\modes.c">
+      <Filter>celt</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\celt\pitch.c">
+      <Filter>celt</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\celt\quant_bands.c">
+      <Filter>celt</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\celt\rate.c">
+      <Filter>celt</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\celt\vq.c">
+      <Filter>celt</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\A2NLSF.c">
+      <Filter>silk</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\CNG.c">
+      <Filter>silk</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\HP_variable_cutoff.c">
+      <Filter>silk</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\LPC_analysis_filter.c">
+      <Filter>silk</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\LPC_fit.c">
+      <Filter>silk</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\LPC_inv_pred_gain.c">
+      <Filter>silk</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\LP_variable_cutoff.c">
+      <Filter>silk</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\NLSF2A.c">
+      <Filter>silk</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\NLSF_VQ.c">
+      <Filter>silk</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\NLSF_VQ_weights_laroia.c">
+      <Filter>silk</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\NLSF_decode.c">
+      <Filter>silk</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\NLSF_del_dec_quant.c">
+      <Filter>silk</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\NLSF_encode.c">
+      <Filter>silk</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\NLSF_stabilize.c">
+      <Filter>silk</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\NLSF_unpack.c">
+      <Filter>silk</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\NSQ.c">
+      <Filter>silk</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\NSQ_del_dec.c">
+      <Filter>silk</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\PLC.c">
+      <Filter>silk</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\VAD.c">
+      <Filter>silk</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\VQ_WMat_EC.c">
+      <Filter>silk</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\ana_filt_bank_1.c">
+      <Filter>silk</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\biquad_alt.c">
+      <Filter>silk</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\bwexpander.c">
+      <Filter>silk</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\bwexpander_32.c">
+      <Filter>silk</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\check_control_input.c">
+      <Filter>silk</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\code_signs.c">
+      <Filter>silk</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\control_SNR.c">
+      <Filter>silk</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\control_audio_bandwidth.c">
+      <Filter>silk</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\control_codec.c">
+      <Filter>silk</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\debug.c">
+      <Filter>silk</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\dec_API.c">
+      <Filter>silk</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\decode_core.c">
+      <Filter>silk</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\decode_frame.c">
+      <Filter>silk</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\decode_indices.c">
+      <Filter>silk</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\decode_parameters.c">
+      <Filter>silk</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\decode_pitch.c">
+      <Filter>silk</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\decode_pulses.c">
+      <Filter>silk</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\decoder_set_fs.c">
+      <Filter>silk</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\enc_API.c">
+      <Filter>silk</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\encode_indices.c">
+      <Filter>silk</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\encode_pulses.c">
+      <Filter>silk</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\float\LPC_analysis_filter_FLP.c">
+      <Filter>silk\float</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\float\LPC_inv_pred_gain_FLP.c">
+      <Filter>silk\float</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\float\LTP_analysis_filter_FLP.c">
+      <Filter>silk\float</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\float\LTP_scale_ctrl_FLP.c">
+      <Filter>silk\float</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\float\apply_sine_window_FLP.c">
+      <Filter>silk\float</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\float\autocorrelation_FLP.c">
+      <Filter>silk\float</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\float\burg_modified_FLP.c">
+      <Filter>silk\float</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\float\bwexpander_FLP.c">
+      <Filter>silk\float</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\float\corrMatrix_FLP.c">
+      <Filter>silk\float</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\float\encode_frame_FLP.c">
+      <Filter>silk\float</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\float\energy_FLP.c">
+      <Filter>silk\float</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\float\find_LPC_FLP.c">
+      <Filter>silk\float</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\float\find_LTP_FLP.c">
+      <Filter>silk\float</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\float\find_pitch_lags_FLP.c">
+      <Filter>silk\float</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\float\find_pred_coefs_FLP.c">
+      <Filter>silk\float</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\float\inner_product_FLP.c">
+      <Filter>silk\float</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\float\k2a_FLP.c">
+      <Filter>silk\float</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\float\noise_shape_analysis_FLP.c">
+      <Filter>silk\float</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\float\pitch_analysis_core_FLP.c">
+      <Filter>silk\float</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\float\process_gains_FLP.c">
+      <Filter>silk\float</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\float\regularize_correlations_FLP.c">
+      <Filter>silk\float</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\float\residual_energy_FLP.c">
+      <Filter>silk\float</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\float\scale_copy_vector_FLP.c">
+      <Filter>silk\float</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\float\scale_vector_FLP.c">
+      <Filter>silk\float</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\float\schur_FLP.c">
+      <Filter>silk\float</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\float\sort_FLP.c">
+      <Filter>silk\float</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\float\warped_autocorrelation_FLP.c">
+      <Filter>silk\float</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\float\wrappers_FLP.c">
+      <Filter>silk\float</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\gain_quant.c">
+      <Filter>silk</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\init_decoder.c">
+      <Filter>silk</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\init_encoder.c">
+      <Filter>silk</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\inner_prod_aligned.c">
+      <Filter>silk</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\interpolate.c">
+      <Filter>silk</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\lin2log.c">
+      <Filter>silk</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\log2lin.c">
+      <Filter>silk</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\pitch_est_tables.c">
+      <Filter>silk</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\process_NLSFs.c">
+      <Filter>silk</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\quant_LTP_gains.c">
+      <Filter>silk</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\resampler.c">
+      <Filter>silk</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\resampler_down2.c">
+      <Filter>silk</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\resampler_down2_3.c">
+      <Filter>silk</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\resampler_private_AR2.c">
+      <Filter>silk</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\resampler_private_IIR_FIR.c">
+      <Filter>silk</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\resampler_private_down_FIR.c">
+      <Filter>silk</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\resampler_private_up2_HQ.c">
+      <Filter>silk</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\resampler_rom.c">
+      <Filter>silk</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\shell_coder.c">
+      <Filter>silk</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\sigm_Q15.c">
+      <Filter>silk</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\sort.c">
+      <Filter>silk</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\stereo_LR_to_MS.c">
+      <Filter>silk</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\stereo_MS_to_LR.c">
+      <Filter>silk</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\stereo_decode_pred.c">
+      <Filter>silk</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\stereo_encode_pred.c">
+      <Filter>silk</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\stereo_find_predictor.c">
+      <Filter>silk</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\stereo_quant_pred.c">
+      <Filter>silk</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\sum_sqr_shift.c">
+      <Filter>silk</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\table_LSF_cos.c">
+      <Filter>silk</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\tables_LTP.c">
+      <Filter>silk</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\tables_NLSF_CB_NB_MB.c">
+      <Filter>silk</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\tables_NLSF_CB_WB.c">
+      <Filter>silk</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\tables_gain.c">
+      <Filter>silk</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\tables_other.c">
+      <Filter>silk</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\tables_pitch_lag.c">
+      <Filter>silk</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\silk\tables_pulses_per_block.c">
+      <Filter>silk</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\src\analysis.c">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\src\extensions.c">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\src\mapping_matrix.c">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\src\mlp.c">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\src\mlp_data.c">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\src\opus.c">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\src\opus_decoder.c">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\src\opus_encoder.c">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\src\opus_multistream.c">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\src\opus_multistream_decoder.c">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\src\opus_multistream_encoder.c">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\src\opus_projection_decoder.c">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\src\opus_projection_encoder.c">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LibCode\Opus\src\repacketizer.c">
+      <Filter>src</Filter>
+    </ClCompile>
+  </ItemGroup>
+</Project>

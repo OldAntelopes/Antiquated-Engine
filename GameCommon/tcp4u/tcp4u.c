@@ -330,9 +330,22 @@ return TCP4U_SUCCESS;
 /* ------------------------------------------------------------ */
 /* TcpGetListenSocket                                           */
 /*              Retourne TCP4U_ERROR, TCP4U_SUCCESS             */
+/*   Listens on every address (INADDR_ANY), as it always has.   */
 /* ------------------------------------------------------------ */
 int API4U TcpGetListenSocket (SOCKET far *pS, LPCSTR szService,
                             unsigned short far *lpPort, int nPendingConnection)
+{
+	return TcpGetListenSocketOnAddress( pS, szService, lpPort, nPendingConnection, htonl( INADDR_ANY ) );
+}
+
+/* ------------------------------------------------------------ */
+/* TcpGetListenSocketOnAddress                                  */
+/*   As TcpGetListenSocket, bound to one local address          */
+/*   (network byte order), e.g. htonl( INADDR_LOOPBACK ) to     */
+/*   accept connections from this machine only.                 */
+/* ------------------------------------------------------------ */
+int API4U TcpGetListenSocketOnAddress (SOCKET far *pS, LPCSTR szService,
+                            unsigned short far *lpPort, int nPendingConnection, unsigned long ulBindAddress)
 {
 struct sockaddr_in   saSockAddr; /* specifications pour le Accept */
 int                  nAddrLen;
@@ -366,7 +379,7 @@ struct servent far * lpServEnt;
       return TCP4U_NOMORESOCKET;
   }
   saSockAddr.sin_family = AF_INET;
-  saSockAddr.sin_addr.s_addr=INADDR_ANY;
+  saSockAddr.sin_addr.s_addr=ulBindAddress;
   /* set options ReuseAddress and Linger */
   Tcp4uLog (LOG4U_CALL, "setsockopt SO_REUSEADDR on sock %d", ListenSock);
   setsockopt (ListenSock, SOL_SOCKET, SO_REUSEADDR, (char far *)&One, sizeof One);
