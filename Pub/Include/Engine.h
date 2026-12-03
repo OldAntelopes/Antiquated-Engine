@@ -322,6 +322,21 @@ extern void		EngineSceneShadowsSetCascadeBlend( float fBand );
 // Sets a float4 constant by name on the shadow casters' vertex shader (ShadowMapPass1.vsh), if it declares one; does nothing
 // otherwise, or before the shadow shaders are loaded. For an app's own caster shader (The Universal's tree wind).
 extern void		EngineSceneShadowsSetCasterFloat4( const char* szConstantName, const float* pafValues );
+// The scene shadow map's strength (1 full, fading to 0 as the sun sets), worked out now without a shadow pass: for an app
+// that skips the pass while it's 0 (The Universal at night)
+extern float	EngineSceneShadowsUpdateStrength( void );
+
+// Spot shadows (opt-in; nothing runs unless the app calls them): perspective shadow maps for spot lights, as up to 4 tiles
+// side by side in one R32F target of their own, drawn with the scene shadows' caster shaders. Between Begin and End draw
+// the casters as in a scene shadow pass. The app's caster shader should store linear depth while its gShadowLinear.w is
+// 1357 (x = 1 / far); The Universal's ShadowMapPass1 does, and its receivers read it (Docs\HeadlightShadows.md there).
+// Begin clears only its own tile. Returns FALSE (and needs no End) if it couldn't start. fFOV is the full angle in radians
+extern BOOL		EngineSpotShadowsBegin( int nTile, int nTiles, int nTileSize, const VECT* pxPos, const VECT* pxDir, float fFOV, float fNear, float fFar );
+extern void		EngineSpotShadowsEnd( void );
+extern void		EngineSpotShadowsGetViewProjection( int nTile, ENGINEMATRIX* pxMatrixOut );
+extern int		EngineSpotShadowsGetTexture( void );		// a TEXTURE_HANDLE
+extern void		EngineSpotShadowsReleaseTarget( void );
+
 extern void		EngineShadowMapActivateTexture( BOOL bFlag );
 extern BOOL		EngineShadowMapTexturesAreActive( void );
 

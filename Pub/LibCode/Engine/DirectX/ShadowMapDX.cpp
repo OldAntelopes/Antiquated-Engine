@@ -109,9 +109,12 @@ void		EngineShadowMapLoadShaders( void )
 	}
 }
 
+void		EngineSpotShadowsReleaseTarget( void );
+
 void		EngineShadowMapReleaseShaders( void )
 {
 	EngineReleaseTexture( &mhShadowMapRenderTarget );
+	EngineSpotShadowsReleaseTarget();
 
 	EngineReleaseConstantBuffer( &mpShadowMapRenderConstantTable );
 	EngineReleaseConstantBuffer( &mpShadowMapRenderPSConstantTable );
@@ -570,6 +573,215 @@ void		EngineShadowMapEndDepthRenderPass( void )
 
 //	int	nOverlay = EngineTextureCreateInterfaceOverlay( 1, mhShadowMapRenderTarget );
 //	InterfaceTexturedRect( nOverlay, 10, 10, 400, 400, 0xf0A08060, 0.0f, 0.0f, 1.0f, 1.0f );
+}
+
+//--------------------------------------------------------------
+// Spot shadows (opt-in, additive: nothing here runs unless the app calls EngineSpotShadowsBegin; the scene shadow map
+// above is untouched). A perspective shadow map per spot light, as tiles side by side in one R32F target of its own.
+// Casters draw with the scene shadows' caster shaders (ShadowMapPass1), so the app's caster shader must handle a
+// perspective view: The Universal's ShadowMapPass1 writes linear depth while gShadowLinear.w is SPOT_SHADOW_LINEAR_MARK
+// (depth = view distance * gShadowLinear.x: 0 at the light, 1 at the far plane), which EngineSpotShadowsBegin sets and
+// EngineSpotShadowsEnd clears. A caster shader without that constant stores z/w, which receivers must then match.
+//--------------------------------------------------------------
+#define		SPOT_SHADOW_MAX_TILES			4
+#define		SPOT_SHADOW_LINEAR_MARK			1357.0f
+
+static TEXTURE_HANDLE	mshSpotShadowTarget = NOTFOUND;
+static int				msnSpotShadowTargetTiles = 0;
+static int				msnSpotShadowTargetTileSize = 0;
+static ENGINEMATRIX		maxSpotShadowViewProj[SPOT_SHADOW_MAX_TILES];
+static VECT				msxSpotShadowCamPosStore;
+static VECT				msxSpotShadowCamDirStore;
+static VECT				msxSpotShadowCamUpStore;
+static BOOL				msbSpotShadowInPass = FALSE;
+
+static void		EngineSpotShadowsSetLinearConstant( float fInvFar, BOOL bOn )
+{
+float	afVal[4];
+
+	afVal[0] = fInvFar;
+	afVal[1] = 0.0f;
+	afVal[2] = 0.0f;
+	afVal[3] = bOn ? SPOT_SHADOW_LINEAR_MARK : 0.0f;
+	EngineSceneShadowsSetCasterFloat4( "gShadowLinear", afVal );
+}
+
+/***************************************************************************
+ * Function    : EngineSpotShadowsReleaseTarget
+ * Description : Frees the spot shadows' render target (made again by the next EngineSpotShadowsBegin). Also run by
+ *				 EngineShadowMapReleaseShaders, so it goes wherever the scene shadow map goes (EngineFree, size changes)
+ ***************************************************************************/
+void		EngineSpotShadowsReleaseTarget( void )
+{
+	if ( mshSpotShadowTarget != NOTFOUND )
+	{
+		EngineReleaseTexture( &mshSpotShadowTarget );
+	}
+	mshSpotShadowTarget = NOTFOUND;
+	msnSpotShadowTargetTiles = 0;
+	msnSpotShadowTargetTileSize = 0;
+}
+
+/***************************************************************************
+ * Function    : EngineSpotShadowsBegin
+ * Params      : nTile - which tile (0 to nTiles-1) the casters drawn next go into
+ *				 nTiles, nTileSize - the target's layout: nTiles tiles of nTileSize square, side by side (changing
+ *					either remakes the target)
+ *				 pxPos, pxDir - the light's position and direction (any length)
+ *				 fFOV - the view's full angle in radians; fNear, fFar - its depth range
+ * Returns     : FALSE if it couldn't start; then nothing has changed and EngineSpotShadowsEnd isn't needed
+ * Description : Starts a shadow pass into one tile: the caster shaders and the shadow-pass flag, the engine's camera at
+ *				 the light (so engine culling agrees), and clears only that tile, so the others keep what they held.
+ *				 Draw the casters, then EngineSpotShadowsEnd
+ ***************************************************************************/
+BOOL		EngineSpotShadowsBegin( int nTile, int nTiles, int nTileSize, const VECT* pxPos, const VECT* pxDir, float fFOV, float fNear, float fFar )
+{
+#ifdef TUD11
+	return( FALSE );
+#else
+VECT		xDir = *pxDir;
+VECT		xUp = { 0.0f, 0.0f, 1.0f };
+VECT		xRight;
+VECT		xTarget;
+ENGINEMATRIX	xView;
+D3DXMATRIX		xProj;
+D3DRECT			xClearRect;
+
+	if ( ( nTiles < 1 ) || ( nTiles > SPOT_SHADOW_MAX_TILES ) || ( nTile < 0 ) || ( nTile >= nTiles ) ) return( FALSE );
+	if ( nTileSize < 64 ) nTileSize = 64;
+	if ( nTileSize * nTiles > SHADOW_MAP_MAX_ATLAS_WIDTH ) return( FALSE );
+	if ( msbSpotShadowInPass ) return( FALSE );
+
+	if ( !mbShadowMapHasLoadedShaders )
+	{
+		EngineShadowMapLoadShaders();
+	}
+	if ( ( mshSpotShadowTarget == NOTFOUND ) ||
+		 ( nTiles != msnSpotShadowTargetTiles ) ||
+		 ( nTileSize != msnSpotShadowTargetTileSize ) )
+	{
+		EngineSpotShadowsReleaseTarget();
+		mshSpotShadowTarget = EngineCreateRenderTargetTexture( nTileSize * nTiles, nTileSize, 4, "SpotShadowMap" );
+		if ( ( mshSpotShadowTarget == NOTFOUND ) || ( mshSpotShadowTarget == 0 ) )
+		{
+			mshSpotShadowTarget = NOTFOUND;
+			return( FALSE );
+		}
+		msnSpotShadowTargetTiles = nTiles;
+		msnSpotShadowTargetTileSize = nTileSize;
+	}
+
+	VectNormalize( &xDir );
+	if ( ( fabsf( xDir.x ) < 0.001f ) && ( fabsf( xDir.y ) < 0.001f ) )
+	{
+		xUp.y = 1.0f;
+		xUp.z = 0.0f;
+	}
+	VectCross( &xRight, &xDir, &xUp );
+	VectNormalize( &xRight );
+	VectCross( &xUp, &xRight, &xDir );
+	VectNormalize( &xUp );
+
+	VectAdd( &xTarget, pxPos, &xDir );
+	EngineMatrixLookAt( &xView, pxPos, &xTarget, &xUp );
+	D3DXMatrixPerspectiveFovLH( &xProj, fFOV, 1.0f, fNear, fFar );
+	maxSpotShadowViewProj[nTile] = xView;
+	EngineMatrixMultiply( &maxSpotShadowViewProj[nTile], (ENGINEMATRIX*)&xProj );
+
+	msxSpotShadowCamPosStore = *EngineCameraGetPos();
+	msxSpotShadowCamDirStore = *EngineCameraGetDirection();
+	msxSpotShadowCamUpStore = *EngineCameraGetUpVect();
+
+	ModelRenderingSetShadowPass( TRUE );
+	EngineSetRenderTargetTexture( mshSpotShadowTarget, 0xffffffff, FALSE );
+
+	// Clear only this tile. The tile isn't a viewport (drawing code resets the viewport to the whole target): the caster
+	// shader puts the view into the tile, as the scene shadow map's cascades do (gShadowCascade: x scale 1, then
+	// x' = x / nTiles + offset * w, which clip space allows in a perspective view), and ShadowMapPass1.psh clips what
+	// falls outside the light's view
+	xClearRect.x1 = nTile * nTileSize;
+	xClearRect.y1 = 0;
+	xClearRect.x2 = ( nTile + 1 ) * nTileSize;
+	xClearRect.y2 = nTileSize;
+	mpEngineDevice->Clear( 1, &xClearRect, D3DCLEAR_TARGET | D3DCLEAR_ZBUFFER, 0xffffffff, 1.0f, 0 );
+
+	if ( mpShadowMapRenderConstantTable )
+	{
+	VECT	xCascade;
+
+		xCascade.x = 1.0f;
+		xCascade.y = ( ( ( 2.0f * nTile ) + 1.0f ) / (float)nTiles ) - 1.0f;
+		xCascade.z = 1.0f / (float)nTiles;
+
+		EngineShaderConstantsSetMatrix( mpShadowMapRenderConstantTable, "gMatLightViewProjection", &maxSpotShadowViewProj[nTile] );
+		EngineShaderConstantsSetVect( mpShadowMapRenderConstantTable, "gShadowCascade", &xCascade );
+	}
+	EngineSpotShadowsSetLinearConstant( 1.0f / fFar, TRUE );
+
+	EngineCameraSetPos( pxPos->x, pxPos->y, pxPos->z );
+	EngineCameraSetDirection( xDir.x, xDir.y, xDir.z );
+	EngineCameraSetUpVect( xUp.x, xUp.y, xUp.z );
+	EngineCameraUpdate();
+	EngineCameraSetViewAspectOverride( 1.0f );
+	EngineSetProjectionMatrix( (ENGINEMATRIX*)&xProj );
+
+	EngineShadersStandardVertexDeclaration( 0 );
+	EngineSetVertexShader( mpShadowMapPass1VertexShader, "SpotShadow" );
+	EngineSetPixelShader( mpShadowMapPass1PixelShader, "SpotShadow" );
+	msbSpotShadowInPass = TRUE;
+	return( TRUE );
+#endif
+}
+
+/***************************************************************************
+ * Function    : EngineSpotShadowsEnd
+ * Description : Ends the pass EngineSpotShadowsBegin started: puts back the render target (and so the full viewport),
+ *				 the camera and the shaders. The scene shadow pass sets its own constants again at its next start
+ ***************************************************************************/
+void		EngineSpotShadowsEnd( void )
+{
+	if ( msbSpotShadowInPass == FALSE ) return;
+
+	EngineSpotShadowsSetLinearConstant( 0.0f, FALSE );
+	EngineCameraSetViewAspectOverride( 0.0f );
+	EngineRestoreRenderTarget();
+	EngineSetPixelShader( NULL, NULL );
+	EngineSetVertexShader( NULL, NULL );
+	ModelRenderingSetShadowPass( FALSE );
+
+	EngineCameraSetPos( msxSpotShadowCamPosStore.x, msxSpotShadowCamPosStore.y, msxSpotShadowCamPosStore.z );
+	EngineCameraSetDirection( msxSpotShadowCamDirStore.x, msxSpotShadowCamDirStore.y, msxSpotShadowCamDirStore.z );
+	EngineCameraSetUpVect( msxSpotShadowCamUpStore.x, msxSpotShadowCamUpStore.y, msxSpotShadowCamUpStore.z );
+	msbSpotShadowInPass = FALSE;
+}
+
+// The tile's view-projection from its last EngineSpotShadowsBegin (row vectors: clip = world * matrix)
+void		EngineSpotShadowsGetViewProjection( int nTile, ENGINEMATRIX* pxMatrixOut )
+{
+	if ( ( nTile < 0 ) || ( nTile >= SPOT_SHADOW_MAX_TILES ) )
+	{
+		EngineMatrixIdentity( pxMatrixOut );
+		return;
+	}
+	*pxMatrixOut = maxSpotShadowViewProj[nTile];
+}
+
+// The texture holding the tiles (NOTFOUND before the first pass), for the app to bind to its receivers' sampler
+TEXTURE_HANDLE	EngineSpotShadowsGetTexture( void )
+{
+	return( mshSpotShadowTarget );
+}
+
+// The scene shadow map's strength (1 = full, fading to 0 as the sun sets), worked out now from the primary light without
+// a shadow pass, for an app that skips the scene shadow pass while it's 0. Also what receivers are then given
+float		EngineSceneShadowsUpdateStrength( void )
+{
+VECT	xPos;
+VECT	xDir;
+VECT	xUp;
+
+	EngineShadowMapGetLightAxes( &xPos, &xDir, &xUp );
+	return( msfShadowStrength );
 }
 
 

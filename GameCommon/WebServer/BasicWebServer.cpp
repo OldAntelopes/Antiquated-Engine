@@ -44,6 +44,16 @@ int		nRet = TCPConnections::InitialiseTCPListener( (ushort)nPort, ulBindAddress 
 	return( nRet );
 }
 
+//---------------------------------------------------------------------------
+// BasicWebServerAddListener
+//   After BasicWebServerInit or BasicWebServerInitOnAddress: another port the
+//   same web server answers on
+//---------------------------------------------------------------------------
+int			BasicWebServerAddListener( int nPort, unsigned long ulBindAddress )
+{
+	return( TCPConnections::AddTCPListener( (ushort)nPort, ulBindAddress ) );
+}
+
 int		BasicWebServerUpdate( void )
 {
 	TCPConnections::Update();

@@ -329,7 +329,7 @@ ChunkHeader -> SizeOfElement = 28
 	0xC		[4 bytes]		Param 2 (smoke and fire types: ms between particles; type 14: light colour 0xRRGGBB, 0 = warm white)
 	0x10	[12 bytes]		Offset X,Y,Z (floats). Only type 14 uses it: with attach vertex 0 it places the light, in model units
 
-Type 14, sign lamp: a point light from 20:00 to 06:00 (EngineGameInterface::IsDaytime). Its offset and range scale with the model
+Type 14, sign lamp: a point light at night, when the app's EngineGameInterface::IsDaytime says so (The Universal: the sun below the horizon). Its offset and range scale with the model
 (ModelScale, or a scale in the world matrix). One effect per model.
 
 0x19	Texture Material

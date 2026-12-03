@@ -1,4 +1,5 @@
 #include <stdio.h>
+#include <stdint.h>
 #include <UnivSocket.h>
 
 #include "../tcp4u/tcp4u.h"
@@ -17,6 +18,49 @@ volatile BOOL		m_bWebServerNewTCPConnectionsPending = FALSE;
 
 
 SOCKET		m_WebServerPendingNewConnection = 0;		// TODO - will need more of these..
+
+// Extra listening sockets (TCPConnections::AddTCPListener): one web server answering on more than one port. Each
+// has its own accept thread and pending connection; the first listener above is unchanged
+#define		WEBSERVER_MAX_EXTRA_LISTENERS		3
+
+typedef struct
+{
+	SOCKET				hListenSocket;
+	unsigned int		hListenThread;
+	volatile BOOL		bPending;
+	SOCKET				hPendingConnection;
+	BOOL				bOpen;
+} WEBSERVER_EXTRA_LISTENER;
+
+static WEBSERVER_EXTRA_LISTENER		msaxWebServerExtraListeners[ WEBSERVER_MAX_EXTRA_LISTENERS ];
+
+static long	WebServerTCPExtraListenThread( long lParam )
+{
+WEBSERVER_EXTRA_LISTENER*	pxListener = (WEBSERVER_EXTRA_LISTENER*)( (intptr_t)lParam );
+SOCKET		xNewConnection;
+int		ret;
+BOOL	bHasErrored = FALSE;
+
+	do
+	{
+		if ( pxListener->bPending == FALSE )
+		{
+			ret = TcpAccept( &xNewConnection, pxListener->hListenSocket, 1, NULL );
+			if ( ret == TCP4U_SUCCESS )
+			{
+				pxListener->hPendingConnection = xNewConnection;
+				pxListener->bPending = TRUE;
+			}
+			else if ( ret != TCP4U_TIMEOUT )
+			{
+				bHasErrored = TRUE;
+			}
+		}
+		SysSleep( 10 );
+	} while ( ( bHasErrored == FALSE ) && ( m_bWebServerNetworkThreadShutdown == FALSE ) );
+
+	return( 0 );
+}
 
 
 long	WebServerTCPListenThread(long lParam)
@@ -55,27 +99,32 @@ BOOL	bHasErrored = FALSE;
 }
 
 
-void	TCPConnections::UpdateNewTCPConnections( void )
+static void	WebServerTakeNewTCPConnection( SOCKET hNewConnection )
 {
 ClientConnection*		pNewConnection;
 char StationName[64];
 DWORD	dwAddress;
 uint32 ulIPAddress;
 
-	TcpGetRemoteID (m_WebServerPendingNewConnection, StationName, sizeof StationName, &dwAddress);
+	TcpGetRemoteID (hNewConnection, StationName, sizeof StationName, &dwAddress);
 	ulIPAddress = *((uint32*)&dwAddress);
 	pNewConnection = WebServerConnectionManager::Get().DecodeNewTCPConnection(ulIPAddress);
 
 	if ( pNewConnection )
 	{
-		pNewConnection->SetTcpSocket( m_WebServerPendingNewConnection );
+		pNewConnection->SetTcpSocket( hNewConnection );
 	}
 	else
 	{
-		// TODO - 
+		// TODO -
 		// Error getting a ClientConnection class... we should terminate the pendingNewConnection SOCKET here
 
 	}
+}
+
+void	TCPConnections::UpdateNewTCPConnections( void )
+{
+	WebServerTakeNewTCPConnection( m_WebServerPendingNewConnection );
 	m_bWebServerNewTCPConnectionsPending = FALSE;
 	m_WebServerPendingNewConnection = 0;
 
@@ -83,13 +132,57 @@ uint32 ulIPAddress;
 
 void	TCPConnections::ShutdownTCP( void )
 {
+int		nLoop;
+
 	TcpAbort();
 
 	m_bWebServerNetworkThreadShutdown = TRUE;
 	SysSleep(20);
 
-	TcpClose ( &m_WebServerListenSocket ); 
+	TcpClose ( &m_WebServerListenSocket );
+	for ( nLoop = 0; nLoop < WEBSERVER_MAX_EXTRA_LISTENERS; nLoop++ )
+	{
+		if ( msaxWebServerExtraListeners[ nLoop ].bOpen == TRUE )
+		{
+			TcpClose( &msaxWebServerExtraListeners[ nLoop ].hListenSocket );
+			msaxWebServerExtraListeners[ nLoop ].bOpen = FALSE;
+		}
+	}
 	Tcp4uCleanup();
+}
+
+//------------------------------------------------------------------
+// AddTCPListener
+//   Another listening socket beside InitialiseTCPListener's (call that
+//   first), feeding the same connections and request handlers: one web
+//   server on more than one port. -1 if the port won't open or all
+//   WEBSERVER_MAX_EXTRA_LISTENERS are in use
+//------------------------------------------------------------------
+int	TCPConnections::AddTCPListener( ushort uwPort, unsigned long ulBindAddress )
+{
+int		nLoop;
+int		ret;
+
+	for ( nLoop = 0; nLoop < WEBSERVER_MAX_EXTRA_LISTENERS; nLoop++ )
+	{
+	WEBSERVER_EXTRA_LISTENER*	pxListener = &msaxWebServerExtraListeners[ nLoop ];
+
+		if ( pxListener->bOpen == FALSE )
+		{
+			ret = TcpGetListenSocketOnAddress( &pxListener->hListenSocket, NULL, &uwPort, 4, ulBindAddress );
+			if ( ret != TCP4U_SUCCESS )
+			{
+				SysDebugPrint( "ERROR: TCP listen socket bind failed on %d\n", uwPort );
+				return( -1 );
+			}
+			pxListener->bPending = FALSE;
+			pxListener->hPendingConnection = 0;
+			pxListener->bOpen = TRUE;
+			pxListener->hListenThread = SysCreateThread( WebServerTCPExtraListenThread, (void*)( pxListener ), 0, 0 );
+			return( 1 );
+		}
+	}
+	return( -1 );
 }
 
 int	TCPConnections::InitialiseTCPListener( ushort uwPort )
@@ -125,11 +218,24 @@ int		ret;
 
 void	TCPConnections::Update( void )
 {
+int		nLoop;
+
 	if ( m_bWebServerNewTCPConnectionsPending )
 	{
 		UpdateNewTCPConnections();
 	}
 
+	for ( nLoop = 0; nLoop < WEBSERVER_MAX_EXTRA_LISTENERS; nLoop++ )
+	{
+	WEBSERVER_EXTRA_LISTENER*	pxListener = &msaxWebServerExtraListeners[ nLoop ];
+
+		if ( pxListener->bPending == TRUE )
+		{
+			WebServerTakeNewTCPConnection( pxListener->hPendingConnection );
+			pxListener->hPendingConnection = 0;
+			pxListener->bPending = FALSE;
+		}
+	}
 }
 
 //------------------------------------------------------------------

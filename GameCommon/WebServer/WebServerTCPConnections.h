@@ -9,6 +9,8 @@ class TCPConnections
 public:
 	static int	InitialiseTCPListener( ushort uwPort );
 	static int	InitialiseTCPListener( ushort uwPort, unsigned long ulBindAddress );		// address in network byte order
+	// Another listening socket beside the first (up to 3 more), feeding the same connections. -1 on failure
+	static int	AddTCPListener( ushort uwPort, unsigned long ulBindAddress );
 
 	static void	Update( void );
 

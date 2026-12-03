@@ -59,6 +59,9 @@ extern int			BasicWebServerInit( int nPort );
 // As BasicWebServerInit, listening on one local address (network byte order) rather than all of them:
 // htonl( INADDR_LOOPBACK ) takes requests from this machine only
 extern int			BasicWebServerInitOnAddress( int nPort, unsigned long ulBindAddress );
+// After one of those, the same web server also answers on nPort (on one local address in network byte order, or
+// htonl( INADDR_ANY ) for all of them). Up to 3 extra ports; -1 if it can't
+extern int			BasicWebServerAddListener( int nPort, unsigned long ulBindAddress );
 
 extern int			BasicWebServerRegisterGETHandler( BasicWebServerRequestHandler fnHandler );
 extern int			BasicWebServerRegisterPOSTHandler( BasicWebServerRequestHandler fnHandler );
