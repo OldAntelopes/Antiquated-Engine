@@ -45,6 +45,17 @@ float	mfFullBlurAmount = 0.0f;
 int					mhPostProcessGrabScreenTexture = NOTFOUND;
 float	msfPostProcessDefaultBloomValue = 0.5f;
 
+// The full blur ("FULLBLUR"). Both switches are off unless an app asks, which leaves the post-process as it always was
+static BOOL						msbPostProcessFullBlurTwoPass = FALSE;		// "FULLBLURTWOPASS": BlurFull.psh built as BLUR_PASS_H and BLUR_PASS_V
+static BOOL						msbPostProcessExplicitState = FALSE;		// "EXPLICITSTATE": the screen quads' matrices set here each frame
+static BOOL						msbPostProcessFullBlurTwoPassLoaded = FALSE;	// (tried, whether or not it worked)
+static LPGRAPHICSPIXELSHADER	mspBlurFullHPixelShader = NULL;
+static LPGRAPHICSPIXELSHADER	mspBlurFullVPixelShader = NULL;
+static LPGRAPHICSCONSTANTBUFFER	mspBlurFullHPSConstantTable = NULL;
+static LPGRAPHICSCONSTANTBUFFER	mspBlurFullVPSConstantTable = NULL;
+static int						msnPostProcessFullBlurState = ENGINE_POSTPROCESS_FULLBLUR_NOT_DRAWN;
+static BOOL						msbPostProcessFullBlurNoShader = FALSE;		// "FULLBLURNOSHADER": draw as if the blur's shaders hadn't loaded
+
 int	EngineCreateVertexBufferQuad( int width, int height, uint32 ulCol, const char* szTrackingName )
 {
 int			nVertexBufferHandle;
@@ -192,6 +203,244 @@ ENGINEMATRIX xMatrix;
 }
 
 
+//---------------------------------------------------------------------------------------------
+// The full blur's own states. Its passes read the scene through samplers whose states nothing else here sets (a
+// sampler_state block in a .psh does nothing outside an effect), so they used to get whatever the last draw of the
+// scene left: the texture loader's MIRROR addressing, any filter, sRGB reads. These set what the blur needs and put
+// back what was there, so the passes after it see what they always did.
+//---------------------------------------------------------------------------------------------
+#define		POSTPROCESS_BLUR_SAMPLER_STATES		8
+#define		POSTPROCESS_BLUR_RENDER_STATES		4
+#define		POSTPROCESS_BLUR_STAGES				2
+
+static const D3DSAMPLERSTATETYPE	msaePostProcessBlurSamplerStates[POSTPROCESS_BLUR_SAMPLER_STATES] =
+{
+	D3DSAMP_ADDRESSU, D3DSAMP_ADDRESSV, D3DSAMP_MAGFILTER, D3DSAMP_MINFILTER,
+	D3DSAMP_MIPFILTER, D3DSAMP_MIPMAPLODBIAS, D3DSAMP_MAXMIPLEVEL, D3DSAMP_SRGBTEXTURE
+};
+static const DWORD					msadwPostProcessBlurSamplerValues[POSTPROCESS_BLUR_SAMPLER_STATES] =
+{
+	D3DTADDRESS_CLAMP, D3DTADDRESS_CLAMP, D3DTEXF_LINEAR, D3DTEXF_LINEAR,
+	D3DTEXF_NONE, 0, 0, FALSE
+};
+static const D3DRENDERSTATETYPE		msaePostProcessBlurRenderStates[POSTPROCESS_BLUR_RENDER_STATES] =
+{
+	D3DRS_SRGBWRITEENABLE, D3DRS_ALPHATESTENABLE, D3DRS_ALPHABLENDENABLE, D3DRS_COLORWRITEENABLE
+};
+static const DWORD					msadwPostProcessBlurRenderValues[POSTPROCESS_BLUR_RENDER_STATES] =
+{
+	FALSE, FALSE, FALSE, ( D3DCOLORWRITEENABLE_RED | D3DCOLORWRITEENABLE_GREEN | D3DCOLORWRITEENABLE_BLUE | D3DCOLORWRITEENABLE_ALPHA )
+};
+
+typedef struct
+{
+	DWORD					adwSampler[POSTPROCESS_BLUR_STAGES][POSTPROCESS_BLUR_SAMPLER_STATES];
+	DWORD					adwRender[POSTPROCESS_BLUR_RENDER_STATES];
+	IDirect3DBaseTexture9*	pxStage1Texture;
+	int						nStages;
+
+} POSTPROCESS_BLUR_SAVED_STATE;
+
+/***************************************************************************
+ * Function    : EnginePostProcessBlurStatesBegin
+ * Params      : nStages - 1 = sampler 0 only, 2 = sampler 1 as well (the two-pass blur's second pass)
+ * Description : Sets the samplers and render states the full blur's draws depend on, keeping what was there
+ ***************************************************************************/
+static void		EnginePostProcessBlurStatesBegin( POSTPROCESS_BLUR_SAVED_STATE* pxSaved, int nStages )
+{
+int		nStage;
+int		nLoop;
+
+	memset( pxSaved, 0, sizeof( POSTPROCESS_BLUR_SAVED_STATE ) );
+	pxSaved->nStages = nStages;
+	for ( nStage = 0; nStage < nStages; nStage++ )
+	{
+		for ( nLoop = 0; nLoop < POSTPROCESS_BLUR_SAMPLER_STATES; nLoop++ )
+		{
+			mpEngineDevice->GetSamplerState( nStage, msaePostProcessBlurSamplerStates[nLoop], &pxSaved->adwSampler[nStage][nLoop] );
+			mpEngineDevice->SetSamplerState( nStage, msaePostProcessBlurSamplerStates[nLoop], msadwPostProcessBlurSamplerValues[nLoop] );
+		}
+	}
+	for ( nLoop = 0; nLoop < POSTPROCESS_BLUR_RENDER_STATES; nLoop++ )
+	{
+		mpEngineDevice->GetRenderState( msaePostProcessBlurRenderStates[nLoop], &pxSaved->adwRender[nLoop] );
+		mpEngineDevice->SetRenderState( msaePostProcessBlurRenderStates[nLoop], msadwPostProcessBlurRenderValues[nLoop] );
+	}
+	if ( nStages > 1 )
+	{
+		mpEngineDevice->GetTexture( 1, &pxSaved->pxStage1Texture );
+	}
+}
+
+/***************************************************************************
+ * Function    : EnginePostProcessBlurStatesEnd
+ * Description : Puts back what EnginePostProcessBlurStatesBegin found
+ ***************************************************************************/
+static void		EnginePostProcessBlurStatesEnd( POSTPROCESS_BLUR_SAVED_STATE* pxSaved )
+{
+int		nStage;
+int		nLoop;
+
+	for ( nStage = 0; nStage < pxSaved->nStages; nStage++ )
+	{
+		for ( nLoop = 0; nLoop < POSTPROCESS_BLUR_SAMPLER_STATES; nLoop++ )
+		{
+			mpEngineDevice->SetSamplerState( nStage, msaePostProcessBlurSamplerStates[nLoop], pxSaved->adwSampler[nStage][nLoop] );
+		}
+	}
+	for ( nLoop = 0; nLoop < POSTPROCESS_BLUR_RENDER_STATES; nLoop++ )
+	{
+		mpEngineDevice->SetRenderState( msaePostProcessBlurRenderStates[nLoop], pxSaved->adwRender[nLoop] );
+	}
+	if ( pxSaved->nStages > 1 )
+	{
+		// (The scene's target mustn't stay bound as a texture: the next frame draws into it)
+		mpEngineDevice->SetTexture( 1, pxSaved->pxStage1Texture );
+		SAFE_RELEASE( pxSaved->pxStage1Texture );
+	}
+}
+
+/***************************************************************************
+ * Function    : EnginePostProcessFullBlurSetConstants
+ * Params      : nSourceW, nSourceH - size of the texture the pass reads, pixels
+ * Description : Every named constant a BlurFull shader reads. xScreenSize used to be left to whichever shader last
+ *				 wrote that register (BlurV's table, with the small target's size)
+ ***************************************************************************/
+static void		EnginePostProcessFullBlurSetConstants( LPGRAPHICSCONSTANTBUFFER pxConstantTable, int nSourceW, int nSourceH )
+{
+VECT	xSourceSize;
+
+	if ( pxConstantTable == NULL ) return;
+
+	xSourceSize.x = (float)( ( nSourceW > 0 ) ? nSourceW : 1 );
+	xSourceSize.y = (float)( ( nSourceH > 0 ) ? nSourceH : 1 );
+	xSourceSize.z = 0.0f;
+	EngineShaderConstantsSetVect( pxConstantTable, "xScreenSize", &xSourceSize );
+	EngineShaderConstantsSetFloat( pxConstantTable, "fBlurRange", mfFullBlurAmount );
+}
+
+/***************************************************************************
+ * Function    : EnginePostProcessFullBlurLoadTwoPass
+ * Description : The two-pass blur's shaders, built from BlurFull.psh the first time they're wanted (so an app that
+ *				 never asks for "FULLBLURTWOPASS" compiles nothing new)
+ ***************************************************************************/
+static void		EnginePostProcessFullBlurLoadTwoPass( void )
+{
+	if ( msbPostProcessFullBlurTwoPassLoaded == TRUE ) return;
+	msbPostProcessFullBlurTwoPassLoaded = TRUE;
+
+	mspBlurFullHPixelShader = EngineLoadPixelShaderWithDefine( "BlurFull", "BLUR_PASS_H", &mspBlurFullHPSConstantTable );
+	mspBlurFullVPixelShader = EngineLoadPixelShaderWithDefine( "BlurFull", "BLUR_PASS_V", &mspBlurFullVPSConstantTable );
+}
+
+static void		EnginePostProcessFullBlurSetState( int nState )
+{
+	if ( nState != msnPostProcessFullBlurState )
+	{
+		msnPostProcessFullBlurState = nState;
+		SysDebugPrint( "PostProcess: full blur %s", ( nState == ENGINE_POSTPROCESS_FULLBLUR_TWO_PASS ) ? "two-pass" :
+						( ( nState == ENGINE_POSTPROCESS_FULLBLUR_SINGLE_PASS ) ? "single pass" : "NOT AVAILABLE (shader didn't load): scene drawn unblurred" ) );
+	}
+}
+
+/***************************************************************************
+ * Function    : EnginePostProcessGetFullBlurState
+ * Returns     : ENGINE_POSTPROCESS_FULLBLUR_* : how the last full blur was drawn
+ ***************************************************************************/
+int		EnginePostProcessGetFullBlurState( void )
+{
+	return( msnPostProcessFullBlurState );
+}
+
+/***************************************************************************
+ * Function    : EnginePostProcessDrawFullBlur
+ * Description : The scene's target onto the back buffer, blurred by mfFullBlurAmount. Nothing here depends on a
+ *				 sampler state or pixel shader constant left by an earlier draw. If the blur's shader didn't load (a
+ *				 GPU or driver that won't take it), the scene goes up unblurred rather than through fixed function
+ *				 with whatever stage states were left.
+ ***************************************************************************/
+static void		EnginePostProcessDrawFullBlur( void )
+{
+POSTPROCESS_BLUR_SAVED_STATE	xSaved;
+int		nFullW = InterfaceGetRenderWidth();
+int		nFullH = InterfaceGetRenderHeight();
+
+	if ( msbPostProcessFullBlurTwoPass == TRUE )
+	{
+		EnginePostProcessFullBlurLoadTwoPass();
+	}
+
+	if ( ( msbPostProcessFullBlurTwoPass == TRUE ) &&
+		 ( msbPostProcessFullBlurNoShader == FALSE ) &&
+		 ( mspBlurFullHPixelShader != NULL ) &&
+		 ( mspBlurFullVPixelShader != NULL ) &&
+		 ( mhPostProcessSmallRenderTarget != NOTFOUND ) )
+	{
+		// Pass 1: the scene blurred along x into the small target (free here: the bloom's highpass has been read out
+		// of it by the vertical blur, and its horizontal blur writes it afresh afterwards)
+		EnginePostProcessBlurStatesBegin( &xSaved, 2 );
+		EngineSetOrthogonalCameraView( mnSmallTargetW, mnSmallTargetH );
+		EngineSetRenderTargetTexture( mhPostProcessSmallRenderTarget, 0, TRUE );
+		EngineSetTextureNoDebugOverride( 0, mhPostProcessRenderTarget );
+		EngineSetPixelShader( mspBlurFullHPixelShader, "BlurFullH" );
+		EnginePostProcessFullBlurSetConstants( mspBlurFullHPSConstantTable, nFullW, nFullH );
+		EngineVertexBufferRender( mhPostProcessSmallQuadVertexBuffer, TRIANGLE_LIST );
+		EngineRestoreRenderTarget();
+
+		// Pass 2: that blurred along y onto the back buffer, over the scene itself (sampler 1) where BlurFull.psh's
+		// panel gate says so
+		EngineSetOrthogonalCameraView( nFullW, nFullH );
+		EngineSetTextureNoDebugOverride( 0, mhPostProcessSmallRenderTarget );
+		mpEngineDevice->SetTexture( 1, EngineGetTextureDirectDX( mhPostProcessRenderTarget ) );
+		EngineSetPixelShader( mspBlurFullVPixelShader, "BlurFullV" );
+		EnginePostProcessFullBlurSetConstants( mspBlurFullVPSConstantTable, mnSmallTargetW, mnSmallTargetH );
+		EngineVertexBufferRender( mhPostProcessOutputVertexBuffer, TRIANGLE_LIST );
+		EnginePostProcessBlurStatesEnd( &xSaved );
+		EnginePostProcessFullBlurSetState( ENGINE_POSTPROCESS_FULLBLUR_TWO_PASS );
+	}
+	else if ( ( mpBlurFullPixelShader != NULL ) && ( msbPostProcessFullBlurNoShader == FALSE ) )
+	{
+		// The single pass
+		EnginePostProcessBlurStatesBegin( &xSaved, 1 );
+		EngineSetOrthogonalCameraView( nFullW, nFullH );
+		EngineSetPixelShader( mpBlurFullPixelShader, "BlurFull" );
+		EnginePostProcessFullBlurSetConstants( mpBlurFullPSConstantTable, nFullW, nFullH );
+		EngineSetTextureNoDebugOverride( 0, mhPostProcessRenderTarget );
+		EngineVertexBufferRender( mhPostProcessOutputVertexBuffer, TRIANGLE_LIST );
+		EnginePostProcessBlurStatesEnd( &xSaved );
+		EnginePostProcessFullBlurSetState( ENGINE_POSTPROCESS_FULLBLUR_SINGLE_PASS );
+	}
+	else
+	{
+		// No blur shader: the scene as it is, through the copy shader (or, without that either, fixed function with
+		// the stage states set here)
+		EnginePostProcessBlurStatesBegin( &xSaved, 1 );
+		EngineSetOrthogonalCameraView( nFullW, nFullH );
+		EngineSetPixelShader( mpBasicPixelShader, "Basic" );
+		if ( mpBasicPixelShader == NULL )
+		{
+			EngineResetColourMode();
+			EngineSetColourMode( 0, COLOUR_MODE_TEXTURE_MODULATE );
+		}
+		EngineSetTextureNoDebugOverride( 0, mhPostProcessRenderTarget );
+		EngineVertexBufferRender( mhPostProcessOutputVertexBuffer, TRIANGLE_LIST );
+		EnginePostProcessBlurStatesEnd( &xSaved );
+		EnginePostProcessFullBlurSetState( ENGINE_POSTPROCESS_FULLBLUR_UNAVAILABLE );
+	}
+
+	// The bloom's horizontal blur, drawn next, reads its xScreenSize from the same register the blur's shaders use
+	if ( mpBlurHPSConstantTable )
+	{
+	VECT	xSmallSize;
+
+		xSmallSize.x = (float)mnSmallTargetW;
+		xSmallSize.y = (float)mnSmallTargetH;
+		xSmallSize.z = 0.0f;
+		EngineShaderConstantsSetVect( mpBlurHPSConstantTable, "xScreenSize", &xSmallSize );
+	}
+}
+
+
 void		EnginePostProcessDoBloomPass( void )
 {
 	// *** This stage copies the renderTarget the game has being rendering to into a smaller buffer with a high-pass filter on it (to pick out just the brightest bits)
@@ -213,14 +462,7 @@ void		EnginePostProcessDoBloomPass( void )
 	// If the FullBlur process is active (Set using .. )
 	if ( mfFullBlurAmount > 0.0f )
 	{
-		if ( mpBlurFullPSConstantTable ) 
-		{
-			EngineShaderConstantsSetFloat( mpBlurFullPSConstantTable, "fBlurRange", mfFullBlurAmount );
-		}
-		EngineSetOrthogonalCameraView( InterfaceGetRenderWidth(), InterfaceGetRenderHeight() );
-		EngineSetPixelShader( mpBlurFullPixelShader, NULL );
-		EngineSetTextureNoDebugOverride( 0, mhPostProcessRenderTarget );
-		EngineVertexBufferRender( mhPostProcessOutputVertexBuffer, TRIANGLE_LIST );
+		EnginePostProcessDrawFullBlur();
 	}
 	// if not showing the debug output
 	else if ( !mboPostProcessShowDebugBlurPassOutput )
@@ -318,8 +560,9 @@ int		nDebugIndicators = 0;
 	D3DXMATRIX matWorld, matView, matProj;
 
 		// The device still holds what the last InterfaceDraw set. With a UI scale that's the 2D space, not the size of the
-		// screen quads, which would then come out zoomed
-		if ( InterfaceGetUIScale() != 1.0f )
+		// screen quads, which would then come out zoomed. "EXPLICITSTATE" sets them every frame, so the quads don't
+		// depend on a 2D draw having come last
+		if ( ( InterfaceGetUIScale() != 1.0f ) || ( msbPostProcessExplicitState == TRUE ) )
 		{
 			EngineSetOrthogonalCameraView( InterfaceGetRenderWidth(), InterfaceGetRenderHeight() );
 		}
@@ -578,8 +821,15 @@ void		EnginePostProcessFreeGraphics( void )
 	EngineReleaseConstantBuffer( &mpBasicVSConstantTable );
 	EngineReleaseConstantBuffer( &mpBasicPSConstantTable );
 	EngineReleaseConstantBuffer( &mpBlurFullPSConstantTable );
-	
-	
+	if ( mspBlurFullHPSConstantTable ) EngineReleaseConstantBuffer( &mspBlurFullHPSConstantTable );
+	if ( mspBlurFullVPSConstantTable ) EngineReleaseConstantBuffer( &mspBlurFullVPSConstantTable );
+	SAFE_RELEASE( mspBlurFullHPixelShader );
+	mspBlurFullHPixelShader = NULL;
+	SAFE_RELEASE( mspBlurFullVPixelShader );
+	mspBlurFullVPixelShader = NULL;
+	msbPostProcessFullBlurTwoPassLoaded = FALSE;		// (built again when next wanted)
+
+
 	SAFE_RELEASE( mpHighPassPixelShader );
 	mpHighPassPixelShader = NULL;
 	SAFE_RELEASE( mpBlurHPixelShader )
@@ -640,6 +890,22 @@ void		EnginePostProcessSetValue( const char* szName, float fValue )
 		{
 			mfFullBlurAmount = 50.0f;
 		}
+	}
+	else if ( stricmp( szName, "FULLBLURTWOPASS" ) == 0 )
+	{
+		// Opt-in: the full blur as two passes with fixed sample counts. Needs a BlurFull.psh with BLUR_PASS_H and
+		// BLUR_PASS_V in it; 0 (the default) is the single pass
+		msbPostProcessFullBlurTwoPass = ( fValue != 0.0f ) ? TRUE : FALSE;
+	}
+	else if ( stricmp( szName, "EXPLICITSTATE" ) == 0 )
+	{
+		// Opt-in: the screen quads' matrices are set each frame rather than read as the last 2D draw left them
+		msbPostProcessExplicitState = ( fValue != 0.0f ) ? TRUE : FALSE;
+	}
+	else if ( stricmp( szName, "FULLBLURNOSHADER" ) == 0 )
+	{
+		// For testing what a GPU that won't take the blur's shaders shows: the full blur draws its unblurred fallback
+		msbPostProcessFullBlurNoShader = ( fValue != 0.0f ) ? TRUE : FALSE;
 	}
 	else if ( stricmp( szName, "BLOOMTHRESHOLD" ) == 0 )
 	{

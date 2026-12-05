@@ -21,6 +21,16 @@ extern void		EnginePostProcessSetValue( const char* szName, float fValue );
 
 extern void		EnginePostProcessGrabScreen( int hDestTexture );
 
+// How the last full blur ("FULLBLUR") was drawn
+enum
+{
+	ENGINE_POSTPROCESS_FULLBLUR_NOT_DRAWN = 0,		// None drawn yet
+	ENGINE_POSTPROCESS_FULLBLUR_SINGLE_PASS,
+	ENGINE_POSTPROCESS_FULLBLUR_TWO_PASS,			// ("FULLBLURTWOPASS")
+	ENGINE_POSTPROCESS_FULLBLUR_UNAVAILABLE,		// The blur's shader didn't load: the scene was drawn unblurred
+};
+extern int		EnginePostProcessGetFullBlurState( void );
+
 
 #ifdef __cplusplus
 }

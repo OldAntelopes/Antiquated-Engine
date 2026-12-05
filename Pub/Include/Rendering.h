@@ -195,6 +195,8 @@ typedef struct
 
 
 extern MODEL_STATS*		ModelGetStats( int nModelHandle );
+// The type of the model's attached effect (.atm chunk 0x18, ATMFormat.md: 14 is a sign lamp), or 0 if it has none
+extern int				ModelGetEffectType( int nModelHandle );
 
 //-----------------------------------------------------------------------------------------------
 

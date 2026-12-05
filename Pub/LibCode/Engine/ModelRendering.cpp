@@ -434,6 +434,19 @@ MODEL_STATS*		ModelGetStats( int nModelHandle )
 	return( &maxModelRenderData[ nModelHandle ].xStats );
 }
 
+/***************************************************************************
+ * Function    : ModelGetEffectType
+ * Params      : nModelHandle - a loaded model
+ * Returns     : The type of its attached effect (chunk 0x18, ATMFormat.md), or 0 if it has none
+ * Description : Lets a game tell a night light (14, a sign lamp) from a working effect such as smoke
+ ***************************************************************************/
+int		ModelGetEffectType( int nModelHandle )
+{
+	if ( ( nModelHandle < 0 ) || ( nModelHandle >= MAX_MODELS_LOADED ) ) return( 0 );
+	if ( maxModelRenderData[ nModelHandle ].bHasEffect == 0 ) return( 0 );
+	return( maxModelRenderData[ nModelHandle ].xEffectAttachData.nEffectType );
+}
+
 const char*		ModelAnimationGetName( int nAnimID )
 {
 	nAnimID %= MAX_ANIMATION_USES;

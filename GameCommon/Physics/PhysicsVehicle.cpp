@@ -86,7 +86,9 @@ public:
 		{
 		case VEHICLECOLLISIONTYPE_LOCALVEHICLE:
 			mUseFilter = true;
-			mCollisionFilterMask = COLLISION_FILTER_LANDSCAPE | COLLISION_FILTER_STATIC_OBJECT | COLLISION_FILTER_REMOTE_VEHICLE | COLLISION_FILTER_REMOTE_PREDICTION_VEHICLE;
+			// GROUND_PATCH: the app's patch of drawn ground, if it makes one (PhysicsObjectAddGroundPatch). In a hollow
+			// deeper than the car the wheels start under the landscape's triangles and only the patch is there to hit
+			mCollisionFilterMask = COLLISION_FILTER_LANDSCAPE | COLLISION_FILTER_STATIC_OBJECT | COLLISION_FILTER_REMOTE_VEHICLE | COLLISION_FILTER_REMOTE_PREDICTION_VEHICLE | COLLISION_FILTER_GROUND_PATCH;
 			mCollisionFilterGroup = COLLISION_FILTER_LOCAL_VEHICLE;
 			break;
 		case VEHICLECOLLISIONTYPE_REMOTEVEHICLE:
@@ -213,8 +215,12 @@ void* PhysicsVehicleRaycaster::castRay(const btVector3& from,const btVector3& to
 				result.m_hitPointInWorld = from.lerp( to, fFraction );
 			}
 
+			// The patch is the drawn ground too, so it takes the same smoothed slope (from the landscape's heights plus the
+			// app's offset). Its hit point needs no offset: it's already on the drawn ground
 			if ( ( mfGroundNormalSmoothing > 0.0f ) &&
-				 ( bLandscape ) )
+				 ( ( bLandscape ) ||
+				   ( ( rayCallback.m_collisionObject->getBroadphaseHandle() != NULL ) &&
+					 ( rayCallback.m_collisionObject->getBroadphaseHandle()->m_collisionFilterGroup & COLLISION_FILTER_GROUND_PATCH ) ) ) )
 			{
 			btVector3	xSmoothNormal;
 
@@ -326,7 +332,8 @@ btRigidBody* PhysicsVehicle::localCreateRigidBody(btScalar mass, const btTransfo
 	switch ( collisionType )
 	{
 	case VEHICLECOLLISIONTYPE_LOCALVEHICLE:
-		uwCollidesWith |= COLLISION_FILTER_REMOTE_VEHICLE | COLLISION_FILTER_REMOTE_PREDICTION_VEHICLE;
+		// GROUND_PATCH: only there when the app makes one (PhysicsObjectAddGroundPatch), so nothing changes without it
+		uwCollidesWith |= COLLISION_FILTER_REMOTE_VEHICLE | COLLISION_FILTER_REMOTE_PREDICTION_VEHICLE | COLLISION_FILTER_GROUND_PATCH;
 		mpDynamicsWorld->addRigidBody(body, COLLISION_FILTER_LOCAL_VEHICLE, uwCollidesWith);
 		break;
 	case VEHICLECOLLISIONTYPE_REMOTEVEHICLE:
@@ -340,6 +347,39 @@ btRigidBody* PhysicsVehicle::localCreateRigidBody(btScalar mass, const btTransfo
 	}
 
 	return body;
+}
+
+//-------------------------------------------------------------
+// Function    : SetChassisLandscapeCollision
+// Description : See PhysicsVehicle.h. Re-adds the chassis with the new mask, which drops its landscape contacts at once
+//               (or finds them again at once when turned back on). Its velocity, the wheels and the raycast vehicle stay
+//-------------------------------------------------------------
+void	PhysicsVehicle::SetChassisLandscapeCollision( BOOL bOn )
+{
+btBroadphaseProxy*	pProxy;
+short	wGroup;
+short	wMask;
+short	wNewMask;
+
+	if ( ( mpDynamicsWorld == NULL ) || ( m_pCarChassisRigidBody == NULL ) ) return;
+	pProxy = m_pCarChassisRigidBody->getBroadphaseHandle();
+	if ( pProxy == NULL ) return;
+	wGroup = (short)pProxy->m_collisionFilterGroup;
+	wMask = (short)pProxy->m_collisionFilterMask;
+	wNewMask = ( bOn ) ? (short)( wMask | COLLISION_FILTER_LANDSCAPE ) : (short)( wMask & ~COLLISION_FILTER_LANDSCAPE );
+	if ( wNewMask == wMask ) return;
+	mpDynamicsWorld->removeRigidBody( m_pCarChassisRigidBody );
+	mpDynamicsWorld->addRigidBody( m_pCarChassisRigidBody, wGroup, wNewMask );
+}
+
+BOOL	PhysicsVehicle::GetChassisLandscapeCollision( void )
+{
+btBroadphaseProxy*	pProxy;
+
+	if ( m_pCarChassisRigidBody == NULL ) return( TRUE );
+	pProxy = m_pCarChassisRigidBody->getBroadphaseHandle();
+	if ( pProxy == NULL ) return( TRUE );
+	return( ( pProxy->m_collisionFilterMask & COLLISION_FILTER_LANDSCAPE ) ? TRUE : FALSE );
 }
 
 

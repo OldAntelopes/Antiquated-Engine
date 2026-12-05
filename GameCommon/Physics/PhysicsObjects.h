@@ -52,6 +52,17 @@ extern int		PhysicsWorldGetSurfaceBelow( const VECT* pxPos, float fAbove, float 
 
 extern void		PhysicsObjectRemove( int hPhysicsObject );
 
+// A static patch of ground as a grid of heights: nVertsX by nVertsY points fSpacing apart, the first at (fOriginX, fOriginY),
+// pfHeights row by row (x varies fastest). It's in its own group (COLLISION_FILTER_GROUND_PATCH) and touches only the local
+// vehicle's chassis and wheel rays: not other vehicles, physics objects or weapon rays. For an app whose drawn ground
+// differs from the landscape's triangles near the camera: a patch of the drawn ground under the car, with the chassis taken
+// off the landscape (PhysicsVehicle::SetChassisLandscapeCollision). NOTFOUND if there's no physics world or the grid is too small
+extern int		PhysicsObjectAddGroundPatch( int nVertsX, int nVertsY, const float* pfHeights, float fOriginX, float fOriginY, float fSpacing );
+
+// Takes an object out of the world and frees it and everything it owns (PhysicsObjectRemove leaves it allocated).
+// Only for an object made in the current physics world (PhysicsWorldGetGeneration): after a re-init, forget the handle
+extern void		PhysicsObjectDelete( int hPhysicsObject );
+
 //----------------------------------------------------------
 
 extern void		PhysicsBeginLoadCachedLandscape(  const char* szFilename );

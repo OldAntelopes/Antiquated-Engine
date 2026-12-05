@@ -342,6 +342,11 @@ public:
 	// deceleration in m/s/s on the wheel's quarter of the mass, against the way the car moves, pushed where the wheel
 	// touches (so one side in gravel pulls that way). Defaults 1 and 0: nothing changes until the app calls it
 	void		SetWheelSurfaceEffect( int nWheelNum, float fGripScale, float fDrag );
+	// Whether the chassis collides with the landscape (TRUE, the default). An app that puts a ground patch under the car
+	// (PhysicsObjectAddGroundPatch) turns it off while the patch is there, and back on when it takes the patch away.
+	// The wheel rays always see the landscape
+	void		SetChassisLandscapeCollision( BOOL bOn );
+	BOOL		GetChassisLandscapeCollision( void );
 
 private:
 	void		ApplyGeometry( void );

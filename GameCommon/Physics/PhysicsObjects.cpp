@@ -455,6 +455,97 @@ PhysicsObject*		pObject = PhysicsObjectFind( hPhysicsObject );
 	}
 }
 
+/***************************************************************************
+ * Function    : PhysicsObjectAddGroundPatch
+ * Description : See PhysicsObjects.h. Two triangles per grid square, wound as the landscape's are
+ ***************************************************************************/
+int		PhysicsObjectAddGroundPatch( int nVertsX, int nVertsY, const float* pfHeights, float fOriginX, float fOriginY, float fSpacing )
+{
+PhysicsObject*		pPhysicsObject;
+btTriangleMesh*		pTriangleMesh;
+btDefaultMotionState* pMotionState;
+int		nLoopX;
+int		nLoopY;
+
+	if ( ( mpDynamicsWorld == NULL ) || ( pfHeights == NULL ) || ( nVertsX < 2 ) || ( nVertsY < 2 ) || ( fSpacing <= 0.0f ) ) return( NOTFOUND );
+
+	pTriangleMesh = new btTriangleMesh();
+	for ( nLoopY = 0; nLoopY < nVertsY - 1; nLoopY++ )
+	{
+		for ( nLoopX = 0; nLoopX < nVertsX - 1; nLoopX++ )
+		{
+		float	fX0 = fOriginX + ( nLoopX * fSpacing );
+		float	fY0 = fOriginY + ( nLoopY * fSpacing );
+		btVector3	xV1( fX0, fY0, pfHeights[ ( nLoopY * nVertsX ) + nLoopX ] );
+		btVector3	xV2( fX0 + fSpacing, fY0, pfHeights[ ( nLoopY * nVertsX ) + nLoopX + 1 ] );
+		btVector3	xV3( fX0, fY0 + fSpacing, pfHeights[ ( ( nLoopY + 1 ) * nVertsX ) + nLoopX ] );
+		btVector3	xV4( fX0 + fSpacing, fY0 + fSpacing, pfHeights[ ( ( nLoopY + 1 ) * nVertsX ) + nLoopX + 1 ] );
+
+			pTriangleMesh->addTriangle( xV1, xV3, xV2, false );
+			pTriangleMesh->addTriangle( xV3, xV4, xV2, false );
+		}
+	}
+
+	pPhysicsObject = PhysicsObjectCreateNew();
+	pPhysicsObject->mpTriangleMesh = pTriangleMesh;
+	pPhysicsObject->mpCollisionShape = new btBvhTriangleMeshShape( pTriangleMesh, true );
+	// The internal-edge fix, as the landscape has, so the chassis doesn't catch on the seams between triangles
+	btGenerateInternalEdgeInfo( (btBvhTriangleMeshShape*)pPhysicsObject->mpCollisionShape, new btTriangleInfoMap() );
+
+	pMotionState = new btDefaultMotionState( btTransform( btQuaternion( 0, 0, 0, 1 ), btVector3( 0.0f, 0.0f, 0.0f ) ) );
+
+	btRigidBody::btRigidBodyConstructionInfo   rigidBodyCI( 0.0f, pMotionState, pPhysicsObject->mpCollisionShape, btVector3( 0, 0, 0 ) );
+	rigidBodyCI.m_restitution = 0.1f;		// as the landscape's
+	pPhysicsObject->mpRigidBody = new btRigidBody( rigidBodyCI );
+	pPhysicsObject->mpRigidBody->setCollisionFlags( pPhysicsObject->mpRigidBody->getCollisionFlags() | btCollisionObject::CF_CUSTOM_MATERIAL_CALLBACK );
+
+	mpDynamicsWorld->addRigidBody( pPhysicsObject->mpRigidBody, COLLISION_FILTER_GROUND_PATCH, COLLISION_FILTER_LOCAL_VEHICLE );
+
+	return( pPhysicsObject->mnHandleID );
+}
+
+/***************************************************************************
+ * Function    : PhysicsObjectDelete
+ * Description : See PhysicsObjects.h
+ ***************************************************************************/
+void		PhysicsObjectDelete( int hPhysicsObject )
+{
+PhysicsObject*		pObject = PhysicsObjectFind( hPhysicsObject );
+PhysicsObject*		pList;
+
+	if ( pObject == NULL ) return;
+
+	// Off the list
+	if ( mspPhysicsObjects == pObject )
+	{
+		mspPhysicsObjects = pObject->mpNext;
+	}
+	else
+	{
+		pList = mspPhysicsObjects;
+		while ( ( pList ) && ( pList->mpNext != pObject ) )
+		{
+			pList = pList->mpNext;
+		}
+		if ( pList ) pList->mpNext = pObject->mpNext;
+	}
+
+	if ( pObject->mpRigidBody )
+	{
+		if ( mpDynamicsWorld ) mpDynamicsWorld->removeRigidBody( pObject->mpRigidBody );
+		delete pObject->mpRigidBody->getMotionState();
+		delete pObject->mpRigidBody;
+	}
+	if ( ( pObject->mpCollisionShape ) && ( pObject->mpCollisionShape->getShapeType() == TRIANGLE_MESH_SHAPE_PROXYTYPE ) )
+	{
+		delete ( (btBvhTriangleMeshShape*)pObject->mpCollisionShape )->getTriangleInfoMap();
+	}
+	delete pObject->mpCollisionShape;
+	delete pObject->mpTriangleMesh;
+	free( pObject->mpbTriSurfaces );
+	delete pObject;
+}
+
 BOOL		PhysicsObjectSetVelocity( int hPhysicsObject, const VECT* pxVel )
 {
 PhysicsObject*		pObject = PhysicsObjectFind( hPhysicsObject );
