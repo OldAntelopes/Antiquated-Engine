@@ -9,7 +9,8 @@
 //  ( https://ftdichip.com/drivers/d2xx-drivers/ )
 // 
 // - Call InitOpenDMX to initialise the device and start the reader thread
-// - Use setDMXValue to set channel values and writeData to send them to the device.
+// - Use setDMXValue to set channel values. The writer thread sends all 512 channels continuously (DMX_FRAME_INTERVAL_MS),
+//   so writeData only clears the dirty flag.
 // - Call Shutdown when finished to close the device and stop the reader thread.
 //----------------------------------------------------------------------------------------------------
 #ifdef INCLUDE_FTD2XX
@@ -35,7 +36,7 @@ typedef FT_STATUS (CALLBACK* FT_SetBreakOff_Type)(FT_HANDLE handle);
 typedef FT_STATUS (CALLBACK* FT_Write_Type)(FT_HANDLE handle, BYTE* buffer, DWORD bufferSize, DWORD *ptr_BytesWritten);
 
 OpenDMX*	mspSingleton = NULL;
-bool		msbOpenDMXKillThread = false;
+volatile bool		msbOpenDMXKillThread = false;
 uint32		ms_hDMXReaderThread = 0;
 uint32		ms_hDMXWriterThread = 0;
 HANDLE		mhThreadEvent = 0;
@@ -63,7 +64,8 @@ OpenDMX::OpenDMX(bool isVerbose)
 
 	memset( m_activeBuffer, 0, DMX_BUFFER_SIZE );
 	memset( m_pendingWriteBuffer, 0, DMX_BUFFER_SIZE );
-	memset( m_queuedWriteBuffer, 0, DMX_BUFFER_SIZE );
+	InitializeCriticalSection( &m_BufferCriticalSection );
+	msbOpenDMXKillThread = false;
 
 	//try to load DLL
 	m_dllHandle = LoadLibrary("ftd2xx.dll");
@@ -75,53 +77,107 @@ OpenDMX::OpenDMX(bool isVerbose)
 }
 
 
+static ULONGLONG	OpenDMXGetMicroseconds( void )
+{
+static LARGE_INTEGER	sxFrequency = { 0 };
+LARGE_INTEGER	xCounter;
+
+	if ( sxFrequency.QuadPart == 0 )
+	{
+		QueryPerformanceFrequency( &sxFrequency );
+	}
+	QueryPerformanceCounter( &xCounter );
+	return( (ULONGLONG)( ( xCounter.QuadPart * 1000000 ) / sxFrequency.QuadPart ) );
+}
+
 //---------------------------
-// WritingProc 
-// This is the thread procedure for writing data to the device. 
+// WaitForFrameToFinish
+// FT_Write returns as soon as the frame is queued, not when it has gone out on the line. A break sent before then cuts
+// the frame short and the rest of it follows the break, so fixtures read those bytes as the wrong channels.
+void	OpenDMX::WaitForFrameToFinish( ULONGLONG ullFrameStartMicroseconds )
+{
+DWORD	dwRxBytes;
+DWORD	dwTxBytes;
+DWORD	dwEventStatus;
+int		nWaitMS = 0;
+
+	// The driver's transmit queue empties first..
+	while ( nWaitMS < 100 )
+	{
+		if ( ( FT_GetStatus( m_FThandle, &dwRxBytes, &dwTxBytes, &dwEventStatus ) != FT_OK ) ||
+			 ( dwTxBytes == 0 ) )
+		{
+			break;
+		}
+		Sleep( 1 );
+		nWaitMS++;
+	}
+
+	// .. but the chip still has bytes to shift out, so also allow the full frame time
+	while ( ( OpenDMXGetMicroseconds() - ullFrameStartMicroseconds ) < ( DMX_FRAME_INTERVAL_MS * 1000 ) )
+	{
+		Sleep( 1 );
+	}
+}
+
+//---------------------------
+// SendFrame
+// Sends one complete DMX frame : break, mark-after-break, start code and all 512 channels
+void	OpenDMX::SendFrame()
+{
+FT_STATUS	res;
+ULONGLONG	ullBreakStart;
+
+	EnterCriticalSection( &m_BufferCriticalSection );
+	memcpy( m_pendingWriteBuffer, m_activeBuffer, bufferLength );
+	LeaveCriticalSection( &m_BufferCriticalSection );
+	m_pendingWriteBuffer[0] = 0;		// Start code
+
+	// DMX needs a break of at least 88us. The USB calls usually take longer than that anyway
+	res = FT_SetBreakOn( m_FThandle );
+	ullBreakStart = OpenDMXGetMicroseconds();
+	while ( ( OpenDMXGetMicroseconds() - ullBreakStart ) < 120 )
+	{
+	}
+	// The mark-after-break (at least 8us) is the gap until the write starts
+	res = FT_SetBreakOff( m_FThandle );
+
+	res = FT_Write( m_FThandle, m_pendingWriteBuffer, DWORD(bufferLength), &bytesWritten );
+	if ( verbose )
+	{
+		SysDebugPrint( "Writing %d bytes.", bytesWritten );
+		printErrorCode( res );
+	}
+}
+
+//---------------------------
+// WritingProc
+// This is the thread procedure for writing data to the device. DMX fixtures expect a continuous stream of frames, so this
+// sends the latest values every DMX_FRAME_INTERVAL_MS whether they've changed or not.
 long OpenDMX::WritingProc(long)
 {
-FT_STATUS res = NULL;
+ULONGLONG	ullFrameStart = 0;
 
-	while(!msbOpenDMXKillThread)
+	m_bWriterThreadRunning = true;
+	while( !msbOpenDMXKillThread )
 	{
-		// TODO Implement this (and remove the FT_Write from the main thread)
-		if ( m_bPendingWriteBufferReady )
+		if ( ullFrameStart != 0 )
 		{
-			mWriteBufferAccessMutex.WaitForMutex();
-
-			//Sets the BREAK condition for the device.
-			res = FT_SetBreakOn(m_FThandle);
-			//Resets the BREAK condition for the device.
-			res = FT_SetBreakOff(m_FThandle);
-
-			res = FT_Write(m_FThandle, m_pendingWriteBuffer, DWORD(bufferLength), &bytesWritten );
-			if (verbose)
-			{
-				SysDebugPrint( "Writing %d bytes.", bytesWritten ); 
-				printErrorCode(res);
-			}
-			
-			//	FT_STATUS res = FT_Purge(m_FThandle, purge_tx);
-
-			if ( m_bQueuedWriteBufferReady )
-			{
-				memcpy( m_pendingWriteBuffer, m_queuedWriteBuffer, bufferLength );
-				m_bQueuedWriteBufferReady = false;
-				res = FT_SetBreakOn(m_FThandle);
-				//Resets the BREAK condition for the device.
-				res = FT_SetBreakOff(m_FThandle);
-				res = FT_Write(m_FThandle, m_pendingWriteBuffer, DWORD(bufferLength), &bytesWritten );
-				if (verbose)
-				{
-					SysDebugPrint( "Writing %d bytes.", bytesWritten ); 
-					printErrorCode(res);
-				}
-			}
-			m_bPendingWriteBufferReady = false;
-			mWriteBufferAccessMutex.ReleaseMutex();
+			WaitForFrameToFinish( ullFrameStart );
 		}
-		Sleep(1);
+		if ( msbOpenDMXKillThread )
+		{
+			break;
+		}
+		SendFrame();
+		ullFrameStart = OpenDMXGetMicroseconds();
 	}
+
+	if ( ullFrameStart != 0 )
+	{
+		WaitForFrameToFinish( ullFrameStart );
+	}
+	m_bWriterThreadRunning = false;
 	return 0;
 }
 
@@ -136,7 +192,8 @@ long OpenDMX::ReadingProc(long)
 	
 	FT_HANDLE handle = m_FThandle;
 	HANDLE hEvent = mhThreadEvent;
-		
+
+	m_bReaderThreadRunning = true;
 	while(!msbOpenDMXKillThread)
 	{
 		DWORD dwRead, dwRXBytes;
@@ -148,18 +205,18 @@ long OpenDMX::ReadingProc(long)
 		if(handle) 
 		{
 			status = FT_GetQueueStatus(handle, &dwRead);
-			if(status != FT_OK) 
+			if(status != FT_OK)
 			{
 				//MessageBox::Show("GError");
-				continue;
+				dwRead = 0;		// (Used to 'continue' here, which skipped the sleep below and spun a core)
 			}
 
-			while(dwRead && !msbOpenDMXKillThread) 
+			while(dwRead && !msbOpenDMXKillThread)
 			{
 				status = FT_Read(handle, &b, 1, &dwRXBytes);
 				if(status != FT_OK) {
 	//				MessageBox::Show("RError");
-					continue;
+					break;		// (Was 'continue', which looped forever on a read error)
 				}
 				else 
 				{
@@ -173,11 +230,8 @@ long OpenDMX::ReadingProc(long)
 		SysSleep(10);
 	}
 
-	if(handle) 
-	{
-		FT_Close(handle);
-	}
-
+	// Shutdown closes the handle once both threads have stopped (closing it here as well closed it twice)
+	m_bReaderThreadRunning = false;
 	return 0;
 }
 
@@ -202,9 +256,16 @@ void	OpenDMX::Shutdown()
 {
 FT_STATUS res = NULL;
 bool runTimeLinkSuccess = FALSE;
+int		nWaitMS = 0;
 
 	msbOpenDMXKillThread = true;
-	SysSleep(20);
+	// The writer finishes the frame it's sending first, so give it a little longer than a frame
+	while ( ( ( m_bWriterThreadRunning ) || ( m_bReaderThreadRunning ) ) &&
+			( nWaitMS < 500 ) )
+	{
+		SysSleep(1);
+		nWaitMS++;
+	}
 
 	ms_hDMXReaderThread = 0;
 	ms_hDMXWriterThread = 0;
@@ -215,8 +276,12 @@ bool runTimeLinkSuccess = FALSE;
 		SysDebugPrint("Closing DMX...");
 		printErrorCode(res);
 	}
-	FreeLibrary(m_dllHandle); 
-
+	FreeLibrary(m_dllHandle);
+	if ( ( m_bWriterThreadRunning == false ) &&
+		 ( m_bReaderThreadRunning == false ) )
+	{
+		DeleteCriticalSection( &m_BufferCriticalSection );
+	}
 }
 
 
@@ -251,13 +316,15 @@ void OpenDMX::zerosDMXValue(){
 //sets buffer array (host)
 void OpenDMX::setDMXValue(int channel, unsigned char value){
 
-	if (channel > 0 && channel <= bufferLength && value >= 0 && value <= 255)
-	{ //bounds checking for dmx 512
+	if (channel > 0 && channel < bufferLength )
+	{ //bounds checking for dmx 512 (index 0 is the start code)
+		EnterCriticalSection( &m_BufferCriticalSection );
 		if ( m_activeBuffer[channel] != BYTE(value) )
 		{
 			m_bBufferDirty = true;
 		}
 		m_activeBuffer[channel] = BYTE(value);
+		LeaveCriticalSection( &m_BufferCriticalSection );
 	}
 	else{
 		if (verbose)
@@ -286,21 +353,8 @@ int OpenDMX::write()
 //	}
 
 #ifdef DMX_WRITE_THREADED
-	// Dont bother writing if we cant immediately get hold of the buffer
-	if ( mWriteBufferAccessMutex.WaitForMutex(1) == true )
-	{
-		//write some bytes
-		memcpy(m_pendingWriteBuffer, m_activeBuffer, bufferLength);
-		m_bPendingWriteBufferReady = true;
-		m_bBufferDirty = false;
-
-		mWriteBufferAccessMutex.ReleaseMutex();
-	}
-	else if ( m_bQueuedWriteBufferReady == false )
-	{
-		memcpy(m_queuedWriteBuffer, m_activeBuffer, bufferLength);
-		m_bQueuedWriteBufferReady = true;
-	}
+	// The writer thread sends m_activeBuffer continuously, so there's nothing to do here
+	m_bBufferDirty = false;
 #else
 	FT_STATUS res;
 

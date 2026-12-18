@@ -140,7 +140,18 @@ bool		bRetry = false;
 	struct curl_slist *headers=NULL;
 	//	headers = curl_slist_append(headers, "Content-Type: application/x-www-form-urlencoded");
 	// CHanging the above to the below prevented 406 errors on comms out from EC2 instances. This needs investigating further and not just random guessing at :) Bet Adrian will know ;)
-	headers = curl_slist_append(headers, "Content-Type: application/json");
+	if ( pxDetails->acContentType[0] != 0 )
+	{
+	char	acContentTypeHeader[96];
+
+		// HTTPPostWithContentType: the caller's type, for a body that isn't JSON
+		snprintf( acContentTypeHeader, sizeof( acContentTypeHeader ), "Content-Type: %s", pxDetails->acContentType );
+		headers = curl_slist_append(headers, acContentTypeHeader);
+	}
+	else
+	{
+		headers = curl_slist_append(headers, "Content-Type: application/json");
+	}
 	headers = curl_slist_append(headers, "Accept: */*");
 	 /* pass our list of custom made headers */
 	curl_easy_setopt(pxCurl, CURLOPT_HTTPHEADER, headers);

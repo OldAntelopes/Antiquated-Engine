@@ -2714,6 +2714,46 @@ ModelMaterialData*		pMaterialData;
 
 }
 
+/***************************************************************************
+ * Function    : ModelSetMaterialDiffuse
+ * Description : Sets one material's diffuse colour, on the model, its lower levels of detail and its turrets. The material is shared
+ *				 by every clone of the model, so a per-instance tint sets it just before each ModelRender and puts it back
+ *				 after (drawing is immediate). Returns FALSE if the model has no such material
+ ***************************************************************************/
+BOOL		ModelSetMaterialDiffuse( int nModelHandle, int nMaterialNum, const ENGINEMATERIAL_COLOUR* pxCol )
+{
+MODEL_RENDER_DATA* pxModelData;
+ModelMaterialData*		pMaterialData;
+BOOL		bFound;
+
+	if ( ( nModelHandle < 0 ) || ( pxCol == NULL ) ) return( FALSE );
+	pxModelData = &maxModelRenderData[ nModelHandle ];
+	pMaterialData = FindMaterial( pxModelData, nMaterialNum );
+	if ( pMaterialData )
+	{
+		pMaterialData->SetColour( ModelMaterialData::DIFFUSE, (const MATERIAL_COLOUR*)pxCol );
+	}
+	bFound = ( pMaterialData != NULL ) ? TRUE : FALSE;
+	if ( pxModelData->xMedLODAttachData.nModelHandle != NOTFOUND )
+	{
+		ModelSetMaterialDiffuse( pxModelData->xMedLODAttachData.nModelHandle, nMaterialNum, pxCol );
+	}
+	if ( pxModelData->xLowLODAttachData.nModelHandle != NOTFOUND )
+	{
+		ModelSetMaterialDiffuse( pxModelData->xLowLODAttachData.nModelHandle, nMaterialNum, pxCol );
+	}
+	// The turrets are separate models with their own materials (and levels of detail): tint them too
+	if ( pxModelData->xHorizTurretData.nModelHandle > 0 )
+	{
+		if ( ModelSetMaterialDiffuse( pxModelData->xHorizTurretData.nModelHandle, nMaterialNum, pxCol ) ) bFound = TRUE;
+	}
+	if ( pxModelData->xVertTurretData.nModelHandle > 0 )
+	{
+		if ( ModelSetMaterialDiffuse( pxModelData->xVertTurretData.nModelHandle, nMaterialNum, pxCol ) ) bFound = TRUE;
+	}
+	return( bFound );
+}
+
 
 
 /***************************************************************************

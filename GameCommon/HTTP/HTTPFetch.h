@@ -25,6 +25,7 @@ public:
 		nResponseCode = 0;
 		nPostBodyLen = 0;
 		nCustomTimeout = 0;
+		acContentType[0] = 0;
 	}
 
 	HTTPResponseHandler				fnResponseCallback;
@@ -50,6 +51,7 @@ public:
 	int			nResponseBufferSize;
 	int			nCustomTimeout;
 	void*		pLocalFile;
+	char		acContentType[64];		// A POST's Content-Type; empty means "application/json" (HTTPPostWithContentType sets it)
 };
 
 extern void		HTTPFetchGlobalInit( void );

@@ -322,6 +322,11 @@ extern void		EngineSceneShadowsSetCascadeBlend( float fBand );
 // Sets a float4 constant by name on the shadow casters' vertex shader (ShadowMapPass1.vsh), if it declares one; does nothing
 // otherwise, or before the shadow shaders are loaded. For an app's own caster shader (The Universal's tree wind).
 extern void		EngineSceneShadowsSetCasterFloat4( const char* szConstantName, const float* pafValues );
+// Between EngineSceneShadowsInitShadowPass and EngineSceneShadowsEndShadowPass: binds the casters' shaders and constants
+// again (as the pass and the current cascade set them), for an app whose own draw in the pass left other shaders bound or
+// none (The Universal's landscape drawn as a caster). Does nothing outside the scene shadow pass. Nothing calls it unless the
+// app does, so existing apps are unchanged.
+extern void		EngineSceneShadowsRebindCasterShaders( void );
 // The scene shadow map's strength (1 full, fading to 0 as the sun sets), worked out now without a shadow pass: for an app
 // that skips the pass while it's 0 (The Universal at night)
 extern float	EngineSceneShadowsUpdateStrength( void );
@@ -397,6 +402,10 @@ extern void			EngineSetTexture( int nTex, TEXTURE_HANDLE nTexHandle );
 extern void			EngineSetTextureNoDebugOverride( int nTex, TEXTURE_HANDLE nTexHandle );
 extern void			EngineSetTextureEx( int nTex, TEXTURE_HANDLE nTexHandle, int nFlags );
 extern void			EngineSetShadowMultitexture( BOOL bFlag );
+// Opt-in (default FALSE, the old behaviour): EngineSetShadowMultitexture leaves texture stage 1 disabled when there's no
+// shadow map (shadows off), and always disables stage 1 when turned off. Without it, shadows off left stage 1 on SELECTARG1,
+// so every later fixed-function draw (2D included) came out the colour of whatever texture sat on stage 1.
+extern void			EngineSetShadowMultitextureExplicitStage( BOOL bOn );
 
 
 extern void			EngineExportTexture( TEXTURE_HANDLE, const char* szFilename, int nMode );

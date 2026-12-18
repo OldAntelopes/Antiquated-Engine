@@ -61,6 +61,16 @@ public:
 	// The mesh's first nNumIndices/3 triangles. Built on first use, and again after anything locks the mesh to write to it
 	const ENGINEMESH_COLLISION_TRIS*	GetCollisionTris( int nNumIndices );
 
+	// The position of one vertex (an attach point). With EngineMeshSetVertexReadCache( TRUE ) the mesh remembers the last few
+	// it was asked for, so a per-frame read of a wheel's or effect's attach vertex doesn't lock the vertex buffer each time;
+	// forgotten when anything locks the mesh to write to it. With the cache off (the default) it is a read-only lock, as before
+	void	GetVertexPosition( int nVertex, VECT* pxOut );
+
+	// The lowest and highest vertex z, once a caller has measured them (ModelGetWheelAttachPoint's wheel radius). Get returns
+	// FALSE when nothing is kept: always with the vertex read cache off, and after anything locks the mesh to write to it
+	BOOL	GetCachedZRange( float* pfMinZ, float* pfMaxZ );
+	void	SetCachedZRange( float fMinZ, float fMaxZ );
+
 	//------------------------
 	void	CreateFromPlatformMeshImpl( void* pDXPlatformMesh );		// TEMP!
 	void*	GetPlatformMeshImpl( void );		// TEMP!
@@ -72,6 +82,15 @@ private:
 
 	ENGINEMESH_COLLISION_TRIS	mxCollisionTris;
 	BOOL						mbCollisionTrisValid;
+
+	enum { kVertexReadCacheSize = 8 };
+	int							manVertexReadCacheIndex[kVertexReadCacheSize];
+	VECT						maxVertexReadCachePos[kVertexReadCacheSize];
+	int							mnVertexReadCacheCount;
+	int							mnVertexReadCacheNext;
+	BOOL						mbCachedZRangeValid;
+	float						mfCachedMinZ;
+	float						mfCachedMaxZ;
 
 };
 
@@ -87,6 +106,12 @@ extern "C"				// C-interface
 	
 
 void	EngineCreateMesh( int nNumFaces, int nNumVertices, EngineMesh** ppMeshEngine, int nFlags );
+
+// Off by default. On: EngineMesh::GetVertexPosition keeps its answers, so the model renderer's per-frame attach vertex reads
+// (wheels, turrets, attached effects, weapon fire points) stop locking vertex buffers the GPU still has queued, which stalls
+// the CPU on some drivers (AMD's D3D9)
+void	EngineMeshSetVertexReadCache( BOOL bEnable );
+BOOL	EngineMeshGetVertexReadCache( void );
 
 
 #ifdef __cplusplus

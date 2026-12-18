@@ -1132,12 +1132,33 @@ void	EngineSetTextureNoDebugOverride( int nTex, TEXTURE_HANDLE nTexHandle )
 }
 
 BOOL		mboHasSetShadowMultitexture = FALSE;
+static BOOL	msbShadowMultitextureExplicitStage = FALSE;		// EngineSetShadowMultitextureExplicitStage (opt-in, Engine.h)
+extern void*	mapxEngineLastSetTextures[8];
+
+/***************************************************************************
+ * Function    : EngineSetShadowMultitextureExplicitStage
+ * Params      : bOn - TRUE: no stage 1 colour op without a shadow map, and stage 1 always disabled when turned off
+ * Description : Opt-in, see Engine.h. EngineSetTexture( 1, NOTFOUND ) only disables stage 1 when it remembers binding a
+ *				 texture there, so with shadows off (no depth map) the SELECTARG1 set below was never undone
+ ***************************************************************************/
+void			EngineSetShadowMultitextureExplicitStage( BOOL bOn )
+{
+	msbShadowMultitextureExplicitStage = bOn;
+}
 
 void			EngineSetShadowMultitexture( BOOL bFlag )
 {
 	if ( mboHasSetShadowMultitexture != bFlag )
 	{
-		if ( bFlag )
+		if ( ( bFlag ) &&
+			 ( msbShadowMultitextureExplicitStage == TRUE ) &&
+			 ( EngineShadowMapGetDepthMap() == NOTFOUND ) )
+		{
+			// No shadow map (shadows off): nothing to sample, so leave stage 1 off for fixed function
+			mpEngineDevice->SetTextureStageState( 1, D3DTSS_COLOROP, D3DTOP_DISABLE );
+			mpEngineDevice->SetTextureStageState( 1, D3DTSS_ALPHAOP, D3DTOP_DISABLE );
+		}
+		else if ( bFlag )
 		{
 			EngineSetTexture( 1, EngineShadowMapGetDepthMap() );
 			EngineTextureSetBestFiltering( 1, 4 );
@@ -1150,6 +1171,12 @@ void			EngineSetShadowMultitexture( BOOL bFlag )
 		else
 		{
 			EngineSetTexture( 1, NOTFOUND );
+			if ( msbShadowMultitextureExplicitStage == TRUE )
+			{
+				mapxEngineLastSetTextures[1] = NULL;
+				mpEngineDevice->SetTextureStageState( 1, D3DTSS_COLOROP, D3DTOP_DISABLE );
+				mpEngineDevice->SetTextureStageState( 1, D3DTSS_ALPHAOP, D3DTOP_DISABLE );
+			}
 		}
 		mboHasSetShadowMultitexture = bFlag;
 	}

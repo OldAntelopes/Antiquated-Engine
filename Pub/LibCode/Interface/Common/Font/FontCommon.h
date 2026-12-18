@@ -64,6 +64,14 @@ public:
 		mnFontOverallSize = 32;
 		mnFontDrawOffsetX = 0;
 		mnFontDrawOffsetY = 0;
+		mbTrueTypeSpareValid = FALSE;
+		mfTrueTypeSpareScaleX = 0.0f;
+		mfTrueTypeSpareScaleY = 0.0f;
+		mnTrueTypeSpareTextureSizeX = 0;
+		mnTrueTypeSpareTextureSizeY = 0;
+#ifdef TUD9
+		mpTrueTypeSpareTexture = NULL;
+#endif
 	}
 	~CFontDef()
 	{
@@ -107,6 +115,7 @@ public:
 	float	GetTrueTypeBakedScaleX( void ) const { return( mfTrueTypeBakedScaleX ); }
 	float	GetTrueTypeBakedScaleY( void ) const { return( mfTrueTypeBakedScaleY ); }
 	BOOL	GetTrueTypeInkExtent( const char* szString, float* pfAbove, float* pfBelow );
+	void	FreeTrueTypeSpare( void );
 
 	int			mnFontOccupyWidthReduction;
 	int			mnFontOccupyHeightReduction;
@@ -121,6 +130,8 @@ private:
 	BOOL			CreateTextureFromAlpha( InterfaceInstance* pInterfaceInstance, const byte* pbAlpha, int nWidth, int nHeight );
 	byte*			LoadCoverageImage( InterfaceInstance* pInterfaceInstance, const char* szFilename, int* pnWidth, int* pnHeight );
 	void			InitialiseTrueTypeFallback( InterfaceInstance* pInterfaceInstance, const char* szImage, const char* szLayout );
+	void			TrueTypeKeepAsSpare( void );
+	void			TrueTypeSwapSpare( void );
 
 	BOOL			mbIsTrueType;
 	byte*			mpbTrueTypeData;			// The .ttf file, kept for re-baking
@@ -147,6 +158,19 @@ private:
 	BOOL		m_bIsFixedWidth;
 	BOOL		m_bIsBottomAligned;
 	int			m_GlobalVerticalOffset = 0;
+
+	// A TrueType font's previous bake, kept so a frame drawn at two UI scales swaps between them rather than
+	// re-rasterising twice a frame (BakeTrueType; The Universal's newspaper fits its own 2D space over the HUD)
+	BOOL			mbTrueTypeSpareValid;
+	float			mfTrueTypeSpareScaleX;
+	float			mfTrueTypeSpareScaleY;
+	int				mnTrueTypeSpareTextureSizeX;
+	int				mnTrueTypeSpareTextureSizeY;
+	FONT_TTGLYPH	maTrueTypeSpareGlyphs[256];
+	FONT_UVCHAR		maTrueTypeSpareLookup[256];
+#ifdef TUD9
+	LPGRAPHICSTEXTURE	mpTrueTypeSpareTexture;
+#endif
 
 };
 
@@ -193,7 +217,7 @@ typedef struct
 	short	nLayer;
 	short	wFlag;
 	BYTE	bFont;
-	BYTE	bPad1;
+	BYTE	bAlphaFade;		// InterfaceSetAlphaScale when it was added: 0 as added, 255 gone (was bPad1)
 	
 } TEXT_BUFFER;
 

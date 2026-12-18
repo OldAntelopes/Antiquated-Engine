@@ -170,6 +170,30 @@ int		HTTPPost( const char *acFullURL, BYTE* pbBody, int nBodyLen, HTTPResponseHa
 	return( HTTPPostEx( acFullURL, pbBody, nBodyLen, fnResponseHandler, vpParam, 0 ) ); 
 }
 
+//-------------------------------------------------------------------------------------------------------
+// Function    : HTTPPostWithContentType
+// Description : As HTTPPost, but the request goes out with the given Content-Type in place of
+//				 "application/json" (NULL or "" keeps that). For a body that isn't JSON: some hosts'
+//				 firewalls refuse a JSON-typed POST whose body doesn't parse as JSON
+//-------------------------------------------------------------------------------------------------------
+int		HTTPPostWithContentType( const char *acFullURL, BYTE* pbBody, int nBodyLen, const char* szContentType, HTTPResponseHandler fnResponseHandler, void* vpParam )
+{
+	if ( ( mbHTTPInitialised ) && ( szContentType != NULL ) && ( szContentType[0] != 0 ) )
+	{
+	HTTPDownloadDetails*	pxNewDetails;
+
+		// The slot HTTPPostEx is about to take (requests are queued from one thread, and a free slot is all zeroes).
+		//  The fetch thread is only handed the slot later, from HTTPUpdate
+		pxNewDetails = HTTPDownloadGetNewDetails();
+		if ( pxNewDetails )
+		{
+			strncpy( pxNewDetails->acContentType, szContentType, sizeof( pxNewDetails->acContentType ) - 1 );
+			pxNewDetails->acContentType[sizeof( pxNewDetails->acContentType ) - 1] = 0;
+		}
+	}
+	return( HTTPPostEx( acFullURL, pbBody, nBodyLen, fnResponseHandler, vpParam, 0 ) );
+}
+
 int		HTTPFetchFile( const char *acFullURL, const char* szLocalFilename, HTTPResponseHandler fnResponseHandler, void* vpParam )
 {
 	if ( mbHTTPInitialised )

@@ -34,6 +34,7 @@ void	CFontDef::FreeTexture( InterfaceInstance* pInterface )
 		mpTexture = NULL;
 	}
 #endif
+	FreeTrueTypeSpare();		// (a TrueType font's previous bake: a device reset needs it gone too)
 }
 
 ///--------------------------------------------------------------
@@ -497,6 +498,10 @@ bool	bHasStringsInThisLayer = false;
 						bHasBegunStringRender = true;
 					}
 					ulCol = InterfaceGetARGBForColour( maxTextBuffer[ nLoop ].nCol );
+					if ( maxTextBuffer[ nLoop ].bAlphaFade != 0 )		// added under InterfaceSetAlphaScale
+					{
+						ulCol = ( ulCol & 0x00FFFFFF ) | ( ( ( ( ulCol >> 24 ) * ( 255 - maxTextBuffer[ nLoop ].bAlphaFade ) ) / 255 ) << 24 );
+					}
 
 					fTextScale = maxTextBuffer[nLoop].fScale;
 					if ( ( maxTextBuffer[ nLoop ].nAlign == ALIGN_LEFT ) ||

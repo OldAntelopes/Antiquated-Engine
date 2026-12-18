@@ -102,6 +102,13 @@ extern INTERFACE_API void	InterfaceLine( int nLayer, int nX1, int nY1, int nX2, 
 extern INTERFACE_API void	InterfaceTri( int nLayer, int nX1, int nY1, int nX2, int nY2, int nX3, int nY3, uint32 ulCol1, uint32 ulCol2, uint32 ulCol3 );
 extern INTERFACE_API void	InterfaceOverlaysAdditive( BOOL );
 
+// ------------  Fading everything drawn from here on (rects, lines, tris, text, textured rects and sprites; DX9)
+// Multiplies the alpha of each colour as it is added, until set back. 1, the default, draws as before. 0-1
+extern INTERFACE_API void	InterfaceSetAlphaScale( float fScale );
+extern INTERFACE_API float	InterfaceGetAlphaScale( void );
+// A colour with the current alpha scale applied (unchanged at 1): for app code that builds its own vertices
+extern INTERFACE_API uint32	InterfaceAlphaScaleCol( uint32 ulCol );
+
 // ------------- Font drawing
 extern INTERFACE_API void	InterfaceText( int nLayer, int nX, int nY, const char* szString, uint32 ulCol, int font );
 extern INTERFACE_API void	InterfaceTextRight( int nLayer, int nX, int nY, const char* szString, uint32 ulCol, int font );

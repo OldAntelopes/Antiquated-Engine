@@ -589,11 +589,17 @@ void	ClientConnection::CloseConnection( void )
 {
 	mRequestParamsList.Clear();
 
+	if ( m_hTcpSocket > 0 )
+	{
 #ifdef WIN32
-	closesocket(m_hTcpSocket);
+		closesocket(m_hTcpSocket);
 #else
-	shutdown(m_hTcpSocket, SHUT_RDWR);
+		// shutdown() alone ends the connection but never frees the descriptor: every request leaked one
+		// until the process hit its open-file limit (a world server, 2026-12-06)
+		shutdown(m_hTcpSocket, SHUT_RDWR);
+		close(m_hTcpSocket);
 #endif
+	}
 	m_hTcpSocket = 0;
 }
 

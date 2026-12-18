@@ -46,22 +46,31 @@ char*		pcTagOutRunner = pcTagOut;
 	}
 }
 
+// acKey and acVal are each 64 bytes (the caller's buffers): at most 63 characters go in each, and acVal is "" when there's no '='
 void	CanvasTextGetTagKeyValue( const char* acTagBuff, char* acKey, char* acVal )
 {
 const char*		pcRunner = acTagBuff;
 char*			pcOutRunner = acKey;
+int				nOutLen = 0;
 
+	acVal[0] = 0;
 	while( *pcRunner != 0 )
 	{
 		if ( *pcRunner == '=' )
 		{
 			*pcOutRunner = 0;
 			pcOutRunner = acVal;
+			nOutLen = 0;
 			pcRunner++;
 		}
 		else
 		{
-			*pcOutRunner++ = *pcRunner++;
+			if ( nOutLen < 63 )
+			{
+				*pcOutRunner++ = *pcRunner;
+				nOutLen++;
+			}
+			pcRunner++;
 		}
 	}
 	*pcOutRunner = 0;

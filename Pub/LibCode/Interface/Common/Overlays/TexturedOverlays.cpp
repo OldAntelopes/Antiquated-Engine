@@ -673,7 +673,7 @@ TEXTURED_RECT_DEF* pxRectDef;
 		pxRectDef->nHeight = pnVerts[3];
 		pxRectDef->nX2 = pnVerts[4];
 		pxRectDef->nY2 = pnVerts[5];
-		pxRectDef->ulCol = ulCol;
+		pxRectDef->ulCol = InterfaceAlphaScaleCol( ulCol );		// InterfaceSetAlphaScale's fade
 		pxRectDef->fU1 = pfUVs[0];
 		pxRectDef->fV1 = pfUVs[1];
 		pxRectDef->fU2 = pfUVs[2];
@@ -697,8 +697,8 @@ TEXTURED_RECT_DEF* pxRectDef;
 		pxRectDef->nY = nY;
 		pxRectDef->nWidth = nWidth;
 		pxRectDef->nHeight = nHeight;
-		pxRectDef->ulCol = ulCol;
-		pxRectDef->ulCol2 = ulCol;
+		pxRectDef->ulCol = InterfaceAlphaScaleCol( ulCol );		// InterfaceSetAlphaScale's fade
+		pxRectDef->ulCol2 = pxRectDef->ulCol;
 		pxRectDef->fU1 = fU;
 		pxRectDef->fV1 = fV;
 		pxRectDef->fU2 = fUWidth;
@@ -728,8 +728,8 @@ TEXTURED_RECT_DEF* pxRectDef;
 		pxRectDef->nY = nY;
 		pxRectDef->nWidth = nWidth;
 		pxRectDef->nHeight = nHeight;
-		pxRectDef->ulCol = ulCol;
-		pxRectDef->ulCol2 = ulCol2;
+		pxRectDef->ulCol = InterfaceAlphaScaleCol( ulCol );		// InterfaceSetAlphaScale's fade
+		pxRectDef->ulCol2 = InterfaceAlphaScaleCol( ulCol2 );
 		pxRectDef->fU1 = fU;
 		pxRectDef->fV1 = fV;
 		pxRectDef->fU2 = fUWidth;
@@ -820,7 +820,7 @@ int		nTexMod;
 				pxRectDef->nHeight = (int)( nTexH * fTexGrid );
 			 
 				if ( ulCol == 0 ) ulCol = 0xFFFFFFFF;   // mmmm 
-				pxRectDef->ulCol = ulCol;
+				pxRectDef->ulCol = InterfaceAlphaScaleCol( ulCol );		// InterfaceSetAlphaScale's fade
 
 				nTexMod = (int)( 1.0f / fTexGrid );
 				if ( nTexMod == 0 ) nTexMod = 1;

@@ -72,6 +72,11 @@ void	EngineSceneShadowsSetCasterFloat4( const char* szConstantName, const float*
 	// No shadow maps in the OpenGL back-end yet
 }
 
+void	EngineSceneShadowsRebindCasterShaders( void )
+{
+	// No shadow maps in the OpenGL back-end yet
+}
+
 void	EngineSetFogExtras( const float* pafHeight4, const float* pafSunColour4, const float* pafSunDir4 )
 {
 	// Shader fog extras are DX9-only for now
@@ -152,6 +157,11 @@ void	EngineEnableZTest( BOOL bFlag )
 void			EngineSetShadowMultitexture( BOOL bFlag )
 {
 	// todo
+}
+
+void			EngineSetShadowMultitextureExplicitStage( BOOL bOn )
+{
+	// (no texture stages here)
 }
 
 void	EngineEnableTextureAddressClamp( int nFlag )

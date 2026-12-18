@@ -72,7 +72,84 @@ void	CFontDef::FreeTrueType( void )
 		free( mpbFallbackCoverage );
 		mpbFallbackCoverage = NULL;
 	}
+	FreeTrueTypeSpare();
 	mbIsTrueType = FALSE;
+}
+
+//-------------------------------------------------------------
+// CFontDef::FreeTrueTypeSpare
+//   Drops the previous bake kept by TrueTypeKeepAsSpare (its texture with the font's, on a device reset)
+//-------------------------------------------------------------
+void	CFontDef::FreeTrueTypeSpare( void )
+{
+#ifdef TUD9
+	if ( mpTrueTypeSpareTexture != NULL )
+	{
+		mpTrueTypeSpareTexture->Release();
+		mpTrueTypeSpareTexture = NULL;
+	}
+#endif
+	mbTrueTypeSpareValid = FALSE;
+}
+
+//-------------------------------------------------------------
+// CFontDef::TrueTypeKeepAsSpare
+//   Before a re-bake: the bake being replaced becomes the spare, and the older spare goes
+//-------------------------------------------------------------
+void	CFontDef::TrueTypeKeepAsSpare( void )
+{
+	FreeTrueTypeSpare();
+#ifdef TUD9
+	if ( ( mpTexture == NULL ) ||
+		 ( mfTrueTypeBakedScaleX <= 0.0f ) ||
+		 ( mfTrueTypeBakedScaleY <= 0.0f ) )
+	{
+		return;
+	}
+	mpTrueTypeSpareTexture = mpTexture;
+	mpTexture = NULL;
+	memcpy( maTrueTypeSpareGlyphs, maTrueTypeGlyphs, sizeof( maTrueTypeGlyphs ) );
+	memcpy( maTrueTypeSpareLookup, maFontLookup, sizeof( maFontLookup ) );
+	mnTrueTypeSpareTextureSizeX = m_TextureSizeX;
+	mnTrueTypeSpareTextureSizeY = m_TextureSizeY;
+	mfTrueTypeSpareScaleX = mfTrueTypeBakedScaleX;
+	mfTrueTypeSpareScaleY = mfTrueTypeBakedScaleY;
+	mbTrueTypeSpareValid = TRUE;
+#endif
+}
+
+//-------------------------------------------------------------
+// CFontDef::TrueTypeSwapSpare
+//   The spare bake becomes the font's, and the font's the spare
+//-------------------------------------------------------------
+void	CFontDef::TrueTypeSwapSpare( void )
+{
+#ifdef TUD9
+LPGRAPHICSTEXTURE	pxTexture = mpTexture;
+FONT_TTGLYPH		xGlyph;
+FONT_UVCHAR			xLookup;
+float				fScale;
+int					nSize;
+int					nLoop;
+
+	mpTexture = mpTrueTypeSpareTexture;
+	mpTrueTypeSpareTexture = pxTexture;
+	for ( nLoop = 0; nLoop < 256; nLoop++ )
+	{
+		xGlyph = maTrueTypeGlyphs[nLoop];
+		maTrueTypeGlyphs[nLoop] = maTrueTypeSpareGlyphs[nLoop];
+		maTrueTypeSpareGlyphs[nLoop] = xGlyph;
+		xLookup = maFontLookup[nLoop];
+		maFontLookup[nLoop] = maTrueTypeSpareLookup[nLoop];
+		maTrueTypeSpareLookup[nLoop] = xLookup;
+	}
+	nSize = m_TextureSizeX;		m_TextureSizeX = mnTrueTypeSpareTextureSizeX;		mnTrueTypeSpareTextureSizeX = nSize;
+	nSize = m_TextureSizeY;		m_TextureSizeY = mnTrueTypeSpareTextureSizeY;		mnTrueTypeSpareTextureSizeY = nSize;
+	fScale = mfTrueTypeBakedScaleX;		mfTrueTypeBakedScaleX = mfTrueTypeSpareScaleX;		mfTrueTypeSpareScaleX = fScale;
+	fScale = mfTrueTypeBakedScaleY;		mfTrueTypeBakedScaleY = mfTrueTypeSpareScaleY;		mfTrueTypeSpareScaleY = fScale;
+	// A font made before the spare was (or a failed bake) has no texture: then there's nothing to swap back to
+	mbTrueTypeSpareValid = ( mpTrueTypeSpareTexture != NULL ) ? TRUE : FALSE;
+#endif
 }
 
 //-------------------------------------------------------------
@@ -316,6 +393,15 @@ BOOL			bResult;
 	if ( fScaleY < TRUETYPE_MIN_SCALE ) fScaleY = TRUETYPE_MIN_SCALE;
 	if ( fScaleY > TRUETYPE_MAX_SCALE ) fScaleY = TRUETYPE_MAX_SCALE;
 
+	// The bake before this one, if it was for this scale: a frame that draws at two UI scales comes here twice a frame
+	if ( ( mbTrueTypeSpareValid ) &&
+		 ( mfTrueTypeSpareScaleX == fScaleX ) &&
+		 ( mfTrueTypeSpareScaleY == fScaleY ) )
+	{
+		TrueTypeSwapSpare();
+		return( TRUE );
+	}
+
 	fPixelScaleX = mfTrueTypeScale * fScaleX;
 	fPixelScaleY = mfTrueTypeScale * fScaleY;
 
@@ -381,6 +467,7 @@ BOOL			bResult;
 		return( FALSE );
 	}
 
+	TrueTypeKeepAsSpare();		// (takes the texture: the FreeTexture below then frees nothing of it)
 	pbAlpha = (byte*)malloc( nAtlasWidth * nAtlasHeight );
 	ZeroMemory( pbAlpha, nAtlasWidth * nAtlasHeight );
 	ZeroMemory( maFontLookup, 256 * sizeof(FONT_UVCHAR) );
@@ -420,7 +507,19 @@ BOOL			bResult;
 		maFontLookup[nLoop].advance = (float)maTrueTypeGlyphs[nLoop].nAdvance;
 	}
 
-	FreeTexture( pInterfaceInstance );
+	// Only this bake's texture, if TrueTypeKeepAsSpare didn't take it (FreeTexture would free the spare too)
+#ifdef TUD9
+	if ( mpTexture != NULL )
+	{
+		mpTexture->Release();
+		mpTexture = NULL;
+	}
+#endif
+	if ( mhTexture != NOTFOUND )
+	{
+		pInterfaceInstance->ReleaseTexture( mhTexture );
+		mhTexture = NOTFOUND;
+	}
 	bResult = CreateTextureFromAlpha( pInterfaceInstance, pbAlpha, nAtlasWidth, nAtlasHeight );
 	free( pbAlpha );
 

@@ -1422,6 +1422,22 @@ uint32		ulTickGap;
 	// Update the current frame numbers and times, and move on to the next animation when appropriate..
 	ModelRenderUpdateAnimation( pxModelData, ulTick );
 
+	// A frame past the model's keyframes would read past the end of its keyframe buffer: start it again
+	if ( ( pxModelData->xAnimationState.uwAnimLastFrame >= pxModelData->xStats.nNumVertKeyframes ) ||
+		 ( pxModelData->xAnimationState.uwAnimNextFrame >= pxModelData->xStats.nNumVertKeyframes ) )
+	{
+	static int		snBadFrames = 0;
+
+		snBadFrames++;
+		if ( snBadFrames <= 5 )
+		{
+			SysDebugPrint( "Keyframe animation: frames %d,%d past the model's %d keyframes (%s), reset\n", pxModelData->xAnimationState.uwAnimLastFrame,
+							pxModelData->xAnimationState.uwAnimNextFrame, pxModelData->xStats.nNumVertKeyframes, pxModelData->xStats.acFilename );
+		}
+		pxModelData->xAnimationState.uwAnimLastFrame = 0;
+		pxModelData->xAnimationState.uwAnimNextFrame = 0;
+	}
+
 	// Generate the baseMesh from the blended vertices for the last and next keyframes
 	ulTickGap = ulTick - pxModelData->xAnimationState.ulLastFrameTick;
 	ulTickRange = pxModelData->xAnimationState.ulNextFrameTick - pxModelData->xAnimationState.ulLastFrameTick;
@@ -1577,6 +1593,9 @@ MODEL_RENDER_DATA*		pxModelData;
 		pxModelData->xWheel3AttachData.xCurrentRotations.y = fVertRot;
 		pxModelData->xWheel4AttachData.xCurrentRotations.y = A360 - fVertRot;
 		break;
+	case 11:	// submarine: only the propeller (wheel 1). The lift thrusters have ModelSetRearWheelSpinRotation
+		pxModelData->xWheel1AttachData.xCurrentRotations.x = fVertRot;
+		break;
 	case 1:
 	case 2:
 	case 8:
@@ -1646,11 +1665,7 @@ CUSTOMVERTEX*	pxVertices;
 
 	if ( pxAttachPoint )
 	{
-		pxModelData->pxBaseMesh->LockVertexBuffer( kLock_ReadOnly , (byte**)( &pxVertices ) );
-		pxAttachPoint->x = pxVertices[ pxWheelData->nAttachVertex ].position.x;
-		pxAttachPoint->y = pxVertices[ pxWheelData->nAttachVertex ].position.y;
-		pxAttachPoint->z = pxVertices[ pxWheelData->nAttachVertex ].position.z;
-		pxModelData->pxBaseMesh->UnlockVertexBuffer();
+		pxModelData->pxBaseMesh->GetVertexPosition( pxWheelData->nAttachVertex, pxAttachPoint );
 	}
 
 	if ( pfWheelRadius )
@@ -1667,7 +1682,8 @@ CUSTOMVERTEX*	pxVertices;
 		float	fMinZ = 0.0f;
 		float	fMaxZ = 0.0f;
 
-			if ( nNumVerts > 0 )
+			if ( ( nNumVerts > 0 ) &&
+				 ( pxWheelModelData->pxBaseMesh->GetCachedZRange( &fMinZ, &fMaxZ ) == FALSE ) )
 			{
 				pxWheelModelData->pxBaseMesh->LockVertexBuffer( kLock_ReadOnly , (byte**)( &pxVertices ) );
 				fMinZ = pxVertices[0].position.z;
@@ -1678,11 +1694,40 @@ CUSTOMVERTEX*	pxVertices;
 					if ( pxVertices[nLoop].position.z > fMaxZ ) fMaxZ = pxVertices[nLoop].position.z;
 				}
 				pxWheelModelData->pxBaseMesh->UnlockVertexBuffer();
+				pxWheelModelData->pxBaseMesh->SetCachedZRange( fMinZ, fMaxZ );
 			}
 			*pfWheelRadius = ( fMaxZ - fMinZ ) * 0.5f;
 		}
 	}
 	return( TRUE );
+}
+
+/***************************************************************************
+ * Function    : ModelSetRearWheelSpinRotation
+ * Params      : Model handle, angle in radians
+ * Description : Wheel display mode 11 (submarine) only: turns the rear wheel sub-model at wheels 3 and 4 (the lift
+ *				 thrusters) about z, one each way. Does nothing in any other mode
+ ***************************************************************************/
+void		ModelSetRearWheelSpinRotation( int nModelHandle, float fRot )
+{
+MODEL_RENDER_DATA*		pxModelData;
+
+	if ( nModelHandle == NOTFOUND ) return;
+	pxModelData = &maxModelRenderData[ nModelHandle ];
+
+	if ( pxModelData->bWheelDisplayMode != 11 ) return;
+
+	pxModelData->xWheel3AttachData.xCurrentRotations.y = fRot;
+	pxModelData->xWheel4AttachData.xCurrentRotations.y = A360 - fRot;
+
+	if ( pxModelData->xMedLODAttachData.nModelHandle != NOTFOUND )
+	{
+		ModelSetRearWheelSpinRotation( pxModelData->xMedLODAttachData.nModelHandle, fRot );
+	}
+	if ( pxModelData->xLowLODAttachData.nModelHandle != NOTFOUND )
+	{
+		ModelSetRearWheelSpinRotation( pxModelData->xLowLODAttachData.nModelHandle, fRot );
+	}
 }
 
 int			ModelGetWheelDisplayMode( int nModelHandle )
@@ -1851,8 +1896,8 @@ VECT*	ModelGetAttachPoint( int nModelHandle, int nAttachNum )
 {
 MODEL_RENDER_DATA*		pxModelData;
 MODEL_RENDER_DATA*		pxSubModelData;
-CUSTOMVERTEX*	pxVertices;
 CUSTOMVERTEX*	pxVert;
+CUSTOMVERTEX	xAttachVert;
 
 	if ( nModelHandle == NOTFOUND ) return( NULL );
 
@@ -1863,42 +1908,38 @@ CUSTOMVERTEX*	pxVert;
 
 	if ( nAttachNum == 2 )
 	{
-		pxModelData->pxBaseMesh->LockVertexBuffer( kLock_ReadOnly , (byte**)( &pxVertices ) );
-		pxVert = pxVertices + pxModelData->xEffectAttachData.nAttachVertex;
+		pxModelData->pxBaseMesh->GetVertexPosition( pxModelData->xEffectAttachData.nAttachVertex, (VECT*)&xAttachVert.position );
+		pxVert = &xAttachVert;
 		mxAttachPoint.x = pxVert->position.x;
 		mxAttachPoint.y = pxVert->position.y;
 		mxAttachPoint.z = pxVert->position.z;
-		pxModelData->pxBaseMesh->UnlockVertexBuffer();
 	}
 	else if ( nAttachNum == 3 )		// vert turret attach point
 	{
-		pxModelData->pxBaseMesh->LockVertexBuffer( kLock_ReadOnly , (byte**)( &pxVertices ) );
-		pxVert = pxVertices + pxModelData->xVertTurretData.nAttachVertex;
+		pxModelData->pxBaseMesh->GetVertexPosition( pxModelData->xVertTurretData.nAttachVertex, (VECT*)&xAttachVert.position );
+		pxVert = &xAttachVert;
 		mxAttachPoint.x = pxVert->position.x;
 		mxAttachPoint.y = pxVert->position.y;
 		mxAttachPoint.z = pxVert->position.z;
-		pxModelData->pxBaseMesh->UnlockVertexBuffer();
 	}
 	else if ( nAttachNum == 4 )		// horiz turret attach point
 	{
-		pxModelData->pxBaseMesh->LockVertexBuffer( kLock_ReadOnly , (byte**)( &pxVertices ) );
-		pxVert = pxVertices + pxModelData->xVertTurretData.nAttachVertex;
+		pxModelData->pxBaseMesh->GetVertexPosition( pxModelData->xVertTurretData.nAttachVertex, (VECT*)&xAttachVert.position );
+		pxVert = &xAttachVert;
 		mxAttachPoint.x = pxVert->position.x;
 		mxAttachPoint.y = pxVert->position.y;
 		mxAttachPoint.z = pxVert->position.z;
-		pxModelData->pxBaseMesh->UnlockVertexBuffer();
 	}
 	else
 	{
 		// If the main model has a weapon attach point
 		if ( pxModelData->xAttachData.xGenericWeaponFireAttach.nAttachVertex != 0 )
 		{
-			pxModelData->pxBaseMesh->LockVertexBuffer( kLock_ReadOnly , (byte**)( &pxVertices ) );
-			pxVert = pxVertices + pxModelData->xAttachData.xGenericWeaponFireAttach.nAttachVertex;
+			pxModelData->pxBaseMesh->GetVertexPosition( pxModelData->xAttachData.xGenericWeaponFireAttach.nAttachVertex, (VECT*)&xAttachVert.position );
+			pxVert = &xAttachVert;
 			mxAttachPoint.x = pxVert->position.x;
 			mxAttachPoint.y = pxVert->position.y;
 			mxAttachPoint.z = pxVert->position.z;
-			pxModelData->pxBaseMesh->UnlockVertexBuffer();
 		}
 		else
 		{
@@ -1911,23 +1952,21 @@ CUSTOMVERTEX*	pxVert;
 					if ( pxModelData->pxBaseMesh != NULL )
 					{
 						// First get the offset position of the turret
-						pxModelData->pxBaseMesh->LockVertexBuffer( kLock_ReadOnly , (byte**)( &pxVertices ) );
-						pxVert = pxVertices + pxModelData->xVertTurretData.nAttachVertex;
+						pxModelData->pxBaseMesh->GetVertexPosition( pxModelData->xVertTurretData.nAttachVertex, (VECT*)&xAttachVert.position );
+						pxVert = &xAttachVert;
 						mxAttachPoint.x = pxVert->position.x;
 						mxAttachPoint.y = pxVert->position.y;
 						mxAttachPoint.z = pxVert->position.z;
-						pxModelData->pxBaseMesh->UnlockVertexBuffer();
 					}
 
 					if ( pxSubModelData->pxBaseMesh != NULL )
 					{
 						// And now add on the offset to the attach vertex for the weapon fire
-						pxSubModelData->pxBaseMesh->LockVertexBuffer( kLock_ReadOnly , (byte**)( &pxVertices ) );
-						pxVert = pxVertices + pxSubModelData->xAttachData.xGenericWeaponFireAttach.nAttachVertex;
+						pxSubModelData->pxBaseMesh->GetVertexPosition( pxSubModelData->xAttachData.xGenericWeaponFireAttach.nAttachVertex, (VECT*)&xAttachVert.position );
+						pxVert = &xAttachVert;
 						mxAttachPoint.x += pxVert->position.x;
 						mxAttachPoint.y += pxVert->position.y;
 						mxAttachPoint.z += pxVert->position.z;
-						pxSubModelData->pxBaseMesh->UnlockVertexBuffer();
 					}
 				}
 			}
@@ -2299,13 +2338,28 @@ uint32	ulTimeGap = pxModelData->xEffectAttachData.ulEffectParam2;
 /***************************************************************************
  * Function    : ModelFree
  * Params      :
- * Description : Frees the specified model
+ * Description : Frees the specified model.
+ *				 A handle already freed (and not handed out again) is refused: a freed clone's slot
+ *				 used to keep its source's pointers, so a second free of it freed the source's data
+ *				 while the source was still in use.
  ***************************************************************************/
 void		ModelFree( int nModelHandle )
 {
 MODEL_RENDER_DATA*		pxModelData;
+static int		snRefusedFrees = 0;
 
 	if ( nModelHandle == NOTFOUND ) return;
+	if ( ( nModelHandle < 0 ) || ( nModelHandle >= MAX_MODELS_LOADED ) ) return;
+
+	if ( msabModelSlotInUse[ nModelHandle ] == FALSE )
+	{
+		snRefusedFrees++;
+		if ( snRefusedFrees <= 5 )
+		{
+			SysDebugPrint( "ModelFree: handle %d was already freed (refused, %d so far)\n", nModelHandle, snRefusedFrees );
+		}
+		return;
+	}
 
 	pxModelData = &maxModelRenderData[ nModelHandle ];
 	ModelRenderReleaseHandle( nModelHandle );
@@ -2318,7 +2372,11 @@ MODEL_RENDER_DATA*		pxModelData;
 
 	if ( pxModelData->pModelArchive != NULL )
 	{
-		delete pxModelData->pModelArchive;
+		// A clone shares its source's archive
+		if ( pxModelData->nCloneOfHandle == NOTFOUND )
+		{
+			delete pxModelData->pModelArchive;
+		}
 		pxModelData->pModelArchive = NULL;
 		return;
 	}
@@ -2410,6 +2468,22 @@ MODEL_RENDER_DATA*		pxModelData;
 	{
 		maxModelRenderData[pxModelData->nCloneOfHandle].nCloneCount--;
 		pxModelData->nCloneOfHandle = NOTFOUND;
+		// Everything the clone copied from its source still belongs to the source: forget it, so nothing
+		// can free the source's mesh, keyframes, materials or sub-models through this slot
+		pxModelData->pxBaseMesh = NULL;
+		pxModelData->pxVertexKeyframes = NULL;
+		pxModelData->pxNormalKeyframes = NULL;
+		pxModelData->pxBaseVertices = NULL;
+		pxModelData->pMaterialData = NULL;
+		pxModelData->xHorizTurretData.nModelHandle = NOTFOUND;
+		pxModelData->xVertTurretData.nModelHandle = NOTFOUND;
+		pxModelData->xWheel1AttachData.nModelHandle = NOTFOUND;
+		pxModelData->xWheel2AttachData.nModelHandle = NOTFOUND;
+		pxModelData->xWheel3AttachData.nModelHandle = NOTFOUND;
+		pxModelData->xWheel4AttachData.nModelHandle = NOTFOUND;
+		pxModelData->xMedLODAttachData.nModelHandle = NOTFOUND;
+		pxModelData->xLowLODAttachData.nModelHandle = NOTFOUND;
+		pxModelData->xCollisionAttachData.nModelHandle = NOTFOUND;
 	}
 	ZeroMemory( pxModelData->axWheelRenderOffset, sizeof( pxModelData->axWheelRenderOffset ) );
 }

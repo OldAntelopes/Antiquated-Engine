@@ -104,6 +104,8 @@ int		nHeight = mpInterfaceInstance->GetHeight();
 	}
 
 	pxLineVertex = mpLineVertices + mnNextLineVertex;
+	ulCol1 = InterfaceAlphaScaleCol( ulCol1 );		// InterfaceSetAlphaScale's fade
+	ulCol2 = InterfaceAlphaScaleCol( ulCol2 );
 
 	pxLineVertex->color = ulCol1;
 //	mpLineVertices[mnNextLineVertex].tu = 0.0f;
@@ -124,6 +126,10 @@ int		nHeight = mpInterfaceInstance->GetHeight();
 
 int AddOverlayTriVertices( FLATVERTEX* pVertices, int nX1, int nY1, int nX2, int nY2, int nX3, int nY3, uint32 ulCol1, uint32 ulCol2, uint32 ulCol3, int nVertIndex, int nIconTextureNum )
 {
+	ulCol1 = InterfaceAlphaScaleCol( ulCol1 );		// InterfaceSetAlphaScale's fade
+	ulCol2 = InterfaceAlphaScaleCol( ulCol2 );
+	ulCol3 = InterfaceAlphaScaleCol( ulCol3 );
+
 	pVertices[ nVertIndex ].x = (float)(nX1);
 	pVertices[ nVertIndex ].y = (float)(nY1);
 	pVertices[ nVertIndex ].z = 0.0f;
@@ -167,6 +173,7 @@ float	fHeight;
 float	fV;
 float	fV1;
 
+	ulCol = InterfaceAlphaScaleCol( ulCol );		// InterfaceSetAlphaScale's fade
 	fV = (float)( nIconTextureNum ) / 8.0f;
 	fV1 = fV + ( 1.0f / 8.0f );
 
@@ -283,7 +290,11 @@ OVERLAY_VERTEX_BUFFER_CONTAINER*		pxContainer;
 
 	nVertIndex = pxContainer->mnNextOverlayVertex;
 	pVertices = pxContainer->mpOverlayVertices;
-	
+	ulCol1 = InterfaceAlphaScaleCol( ulCol1 );		// InterfaceSetAlphaScale's fade
+	ulCol2 = InterfaceAlphaScaleCol( ulCol2 );
+	ulCol3 = InterfaceAlphaScaleCol( ulCol3 );
+	ulCol4 = InterfaceAlphaScaleCol( ulCol4 );
+
 	fX = (FLOAT)( nX );
 	fY = (FLOAT)( nY );
 	fWidth = (FLOAT)( nWidth );

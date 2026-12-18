@@ -321,6 +321,34 @@ void		EngineSceneShadowsSetCasterFloat4( const char* szConstantName, const float
 #endif
 }
 
+static BOOL	msbShadowMapScenePassActive = FALSE;		// between EngineShadowMapInitDepthRenderPass(AutoTarget) and its End
+
+void		EngineShadowMapSetConstants( void );
+
+//--------------------------------------------------------------
+// EngineSceneShadowsRebindCasterShaders (public, Engine.h)
+//  Inside the scene shadow pass, binds ShadowMapPass1 and its constants again, as the pass and the current cascade set
+//  them. For an app whose own draw in the pass left another shader bound, or none, so that later casters went through
+//  the fixed-function pipe and wrote nothing useful (The Universal's landscape drawn as a caster). Does nothing elsewhere
+//  (outside a pass, or in a spot shadow pass). Only the app calls it, so nothing changes for apps that don't.
+//--------------------------------------------------------------
+void		EngineSceneShadowsRebindCasterShaders( void )
+{
+#ifndef TUD11
+	if ( ( msbShadowMapScenePassActive == FALSE ) ||
+		 ( ModelRenderingIsShadowPass() == FALSE ) ||
+		 ( mbShadowMapHasLoadedShaders == FALSE ) )
+	{
+		return;
+	}
+	EngineShadowMapSetConstants();
+	EngineShadowMapSetCascadeConstant();
+	EngineShadersStandardVertexDeclaration(0);
+	EngineSetVertexShader( mpShadowMapPass1VertexShader, "ShadowMapPass1" );
+	EngineSetPixelShader( mpShadowMapPass1PixelShader, "ShadowMapPass1" );
+#endif
+}
+
 // Public (Engine.h): how wide the band is where receivers mix the near and usual cascades, as a fraction of the near
 // view's half-width (0 = a hard border). Only passed on to the receiver shaders.
 void		EngineSceneShadowsSetCascadeBlend( float fBand )
@@ -521,6 +549,7 @@ VECT	xCamPos = *EngineCameraGetPos();
 
 	EngineSetVertexShader(mpShadowMapPass1VertexShader, "ShadowMap" );
 	EngineSetPixelShader(mpShadowMapPass1PixelShader, "ShadowMap" );
+	msbShadowMapScenePassActive = TRUE;
 
 
 }
@@ -555,6 +584,7 @@ float	fVal = 1.0f;
 
 	EngineSetVertexShader(mpShadowMapPass1VertexShader, "ShadowMapPass1" );
 	EngineSetPixelShader(mpShadowMapPass1PixelShader, "ShadowMapPass1" );
+	msbShadowMapScenePassActive = TRUE;
 
 }
 
@@ -564,6 +594,7 @@ void		EngineShadowMapEndDepthRenderPass( void )
 	EngineRestoreRenderTarget();
 	EngineSetPixelShader( NULL, NULL );
 	EngineSetVertexShader( NULL, NULL );
+	msbShadowMapScenePassActive = FALSE;
 
 	ModelRenderingSetShadowPass( FALSE );
 

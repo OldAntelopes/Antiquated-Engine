@@ -302,8 +302,25 @@ void	SysSetPanicContext( const char* szContext )
 	snprintf( msacSysPanicContext, sizeof( msacSysPanicContext ), "%s", ( szContext != NULL ) ? szContext : "" );
 }
 
+static BOOL		msbSysDialogsToConsole = FALSE;
+
+/***************************************************************************
+ * Function    : SysSetDialogsToConsole
+ * Description : See System.h
+ ***************************************************************************/
+void	SysSetDialogsToConsole( BOOL bOn )
+{
+	msbSysDialogsToConsole = bOn;
+}
+
 void	SysPanicImplShowDialog( const char* szErrorString )
 {
+	if ( msbSysDialogsToConsole )
+	{
+		printf( "**** Error Message ****\n%s\n", szErrorString );
+		fflush( stdout );
+		return;
+	}
 	if ( mboSysPanicDontShowAnyMoreWarnings == FALSE )
 	{
 	char	acString[1536];
@@ -530,6 +547,13 @@ BOOL	SysMessageBox( const char* acError, const char* acTitle, int nFlags )
 int		nRet = 0;
 UINT	unWinFlags = 0;
 
+	if ( msbSysDialogsToConsole )
+	{
+		// No one to answer it (a tool run): the text goes to stdout, and a yes/no question gets no
+		printf( "%s: %s\n", ( acTitle != NULL ) ? acTitle : "Message", ( acError != NULL ) ? acError : "" );
+		fflush( stdout );
+		return( ( nFlags & SYSMESSBOX_YESNO ) ? FALSE : TRUE );
+	}
 	if ( (nFlags & SYSMESSBOX_EXCLAMATION) )
 	{
 		unWinFlags |= MB_ICONEXCLAMATION;

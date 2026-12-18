@@ -227,6 +227,8 @@ extern float	ModelGetVertTurretRotation( int nModelHandle );
 
 extern void		ModelRenderSetWheelDisplayMode( int nModelHandle, int nMode, float fThrottle );
 extern void		ModelSetWheelSpinRotation( int nModelHandle, float fVertRot );
+// Wheel display mode 11 (submarine, y-forward): wheel 1 turns about y (ModelSetWheelSpinRotation), wheels 3 and 4 about z with this
+extern void		ModelSetRearWheelSpinRotation( int nModelHandle, float fRot );
 extern void		ModelSetFrontWheelTurnRotation( int nModelHandle, float fRot );
 // Wheel attach info, for games that move the wheels themselves (e.g. visual suspension).
 // nWheelNum 0-3 = front pair (1,2) then rear pair (3,4). Attach point is in model space; radius is half the wheel model's height.
@@ -238,6 +240,9 @@ extern void		ModelSetWheelRenderOffset( int nModelHandle, int nWheelNum, const V
 
 // Misc other bits
 extern void		ModelSetMaterialEmissive( int nModelHandle, int nMaterialNum, const ENGINEMATERIAL_COLOUR* pxCol );
+// Sets one material's diffuse colour (and its lower levels of detail's). Shared by clones: for a per-instance tint, set it
+// just before ModelRender and put it back after. FALSE if the model has no such material (The Universal's Skirmish team colours)
+extern BOOL		ModelSetMaterialDiffuse( int nModelHandle, int nMaterialNum, const ENGINEMATERIAL_COLOUR* pxCol );
 extern void		ModelSetVertexColours( int nModelHandle, uint32 ulCol );
 extern void		ModelSetShadowCaster( int nModelHandle, int nMode );
 extern int		ModelGetLockState( const char* szFilename );
@@ -522,6 +527,11 @@ CUSTOMVERTEX*		ModelLockVertexBuffer( int hModel );
 void				ModelUnlockVertexBuffer( int hModel );
 ushort*				ModelLockIndexBuffer( int hModel );
 void				ModelUnlockIndexBuffer( int hModel );
+
+// Off by default. On: the model renderer keeps the attach vertex positions it reads each frame (wheels, turrets, attached
+// effects, weapon fire points) instead of locking the mesh's vertex buffer for each one (EngineMesh::GetVertexPosition)
+void				EngineMeshSetVertexReadCache( BOOL bEnable );
+BOOL				EngineMeshGetVertexReadCache( void );
 
 extern BOOL			gboFog;		// wtf is this doin here then.
 

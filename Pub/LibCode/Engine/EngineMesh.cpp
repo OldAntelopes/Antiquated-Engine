@@ -35,6 +35,81 @@ EngineMesh::EngineMesh()
 	mxCollisionTris.pxBounds = NULL;
 	mxCollisionTris.pxVerts = NULL;
 	mbCollisionTrisValid = FALSE;
+	mnVertexReadCacheCount = 0;
+	mbCachedZRangeValid = FALSE;
+	mnVertexReadCacheNext = 0;
+	mfCachedMinZ = 0.0f;
+	mfCachedMaxZ = 0.0f;
+}
+
+static BOOL		msbEngineMeshVertexReadCache = FALSE;
+
+void	EngineMeshSetVertexReadCache( BOOL bEnable )
+{
+	msbEngineMeshVertexReadCache = bEnable;
+}
+
+BOOL	EngineMeshGetVertexReadCache( void )
+{
+	return( msbEngineMeshVertexReadCache );
+}
+
+/***************************************************************************
+ * Function    : EngineMesh::GetVertexPosition
+ * Params      : nVertex - index into the mesh's vertex buffer, pxOut - gets its position
+ * Description : With the vertex read cache off this is the read-only lock the callers used to make themselves.
+ *				 With it on, the last few vertices asked for are kept until the mesh is next locked for writing.
+ ***************************************************************************/
+void	EngineMesh::GetVertexPosition( int nVertex, VECT* pxOut )
+{
+CUSTOMVERTEX*	pxVertices = NULL;
+int				nLoop;
+
+	if ( msbEngineMeshVertexReadCache )
+	{
+		for ( nLoop = 0; nLoop < mnVertexReadCacheCount; nLoop++ )
+		{
+			if ( manVertexReadCacheIndex[nLoop] == nVertex )
+			{
+				*pxOut = maxVertexReadCachePos[nLoop];
+				return;
+			}
+		}
+	}
+
+	mpBaseMesh->LockVertexBuffer( kLock_ReadOnly, (byte**)( &pxVertices ) );
+	*pxOut = *( (VECT*)&pxVertices[ nVertex ].position );
+	mpBaseMesh->UnlockVertexBuffer();
+
+	if ( msbEngineMeshVertexReadCache )
+	{
+		manVertexReadCacheIndex[mnVertexReadCacheNext] = nVertex;
+		maxVertexReadCachePos[mnVertexReadCacheNext] = *pxOut;
+		mnVertexReadCacheNext = ( mnVertexReadCacheNext + 1 ) % kVertexReadCacheSize;
+		if ( mnVertexReadCacheCount < kVertexReadCacheSize )
+		{
+			mnVertexReadCacheCount++;
+		}
+	}
+}
+
+BOOL	EngineMesh::GetCachedZRange( float* pfMinZ, float* pfMaxZ )
+{
+	if ( ( msbEngineMeshVertexReadCache == FALSE ) ||
+		 ( mbCachedZRangeValid == FALSE ) )
+	{
+		return( FALSE );
+	}
+	*pfMinZ = mfCachedMinZ;
+	*pfMaxZ = mfCachedMaxZ;
+	return( TRUE );
+}
+
+void	EngineMesh::SetCachedZRange( float fMinZ, float fMaxZ )
+{
+	mfCachedMinZ = fMinZ;
+	mfCachedMaxZ = fMaxZ;
+	mbCachedZRangeValid = TRUE;
 }
 
 
@@ -50,6 +125,8 @@ EngineMesh::~EngineMesh()
 void	EngineMesh::Release( void )
 {
 	FreeCollisionTris();
+	mnVertexReadCacheCount = 0;
+	mbCachedZRangeValid = FALSE;
 	mpBaseMesh->Release();
 	delete mpBaseMesh;
 	mpBaseMesh = NULL;
@@ -77,6 +154,8 @@ int	EngineMesh::GetNumVertices( void )
 void	EngineMesh::ReorderByMaterial( fnVertexRemapCallback callbackFunction, void* pParam )
 {
 	mbCollisionTrisValid = FALSE;
+	mnVertexReadCacheCount = 0;
+	mbCachedZRangeValid = FALSE;
 	mpBaseMesh->ReorderByMaterial( callbackFunction, pParam );
 }
 
@@ -91,6 +170,8 @@ int		EngineMesh::LockVertexBuffer( int flags, unsigned char** ppVertices )
 	if ( flags != kLock_ReadOnly )
 	{
 		mbCollisionTrisValid = FALSE;
+		mnVertexReadCacheCount = 0;
+		mbCachedZRangeValid = FALSE;
 	}
 	return( mpBaseMesh->LockVertexBuffer( flags, ppVertices ) );
 }
@@ -145,6 +226,8 @@ BaseMeshDX9*		pDXBaseMesh = new BaseMeshDX9;
 #endif
 #endif
 
+	mnVertexReadCacheCount = 0;
+	mbCachedZRangeValid = FALSE;
 	mpBaseMesh->Create( nNumFaces, nNumVertices, nFlags );
 }
 
@@ -213,6 +296,8 @@ BaseMeshDX9*		pDXBaseMesh = new BaseMeshDX9;
 #endif
 #endif
 
+	mnVertexReadCacheCount = 0;
+	mbCachedZRangeValid = FALSE;
 	mpBaseMesh->CreateFromPlatformMeshImpl( pDXPlatformMesh );
 }
 

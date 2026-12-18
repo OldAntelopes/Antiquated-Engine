@@ -210,7 +210,7 @@ ENGINEMATRIX xMatrix;
 // back what was there, so the passes after it see what they always did.
 //---------------------------------------------------------------------------------------------
 #define		POSTPROCESS_BLUR_SAMPLER_STATES		8
-#define		POSTPROCESS_BLUR_RENDER_STATES		4
+#define		POSTPROCESS_BLUR_RENDER_STATES		9
 #define		POSTPROCESS_BLUR_STAGES				2
 
 static const D3DSAMPLERSTATETYPE	msaePostProcessBlurSamplerStates[POSTPROCESS_BLUR_SAMPLER_STATES] =
@@ -225,11 +225,14 @@ static const DWORD					msadwPostProcessBlurSamplerValues[POSTPROCESS_BLUR_SAMPLE
 };
 static const D3DRENDERSTATETYPE		msaePostProcessBlurRenderStates[POSTPROCESS_BLUR_RENDER_STATES] =
 {
-	D3DRS_SRGBWRITEENABLE, D3DRS_ALPHATESTENABLE, D3DRS_ALPHABLENDENABLE, D3DRS_COLORWRITEENABLE
+	D3DRS_SRGBWRITEENABLE, D3DRS_ALPHATESTENABLE, D3DRS_ALPHABLENDENABLE, D3DRS_COLORWRITEENABLE,
+	// (A screen quad mustn't be depth tested, fogged, stencilled or scissored by what the scene's last draw left)
+	D3DRS_ZENABLE, D3DRS_ZWRITEENABLE, D3DRS_FOGENABLE, D3DRS_STENCILENABLE, D3DRS_SCISSORTESTENABLE
 };
 static const DWORD					msadwPostProcessBlurRenderValues[POSTPROCESS_BLUR_RENDER_STATES] =
 {
-	FALSE, FALSE, FALSE, ( D3DCOLORWRITEENABLE_RED | D3DCOLORWRITEENABLE_GREEN | D3DCOLORWRITEENABLE_BLUE | D3DCOLORWRITEENABLE_ALPHA )
+	FALSE, FALSE, FALSE, ( D3DCOLORWRITEENABLE_RED | D3DCOLORWRITEENABLE_GREEN | D3DCOLORWRITEENABLE_BLUE | D3DCOLORWRITEENABLE_ALPHA ),
+	D3DZB_FALSE, FALSE, FALSE, FALSE, FALSE
 };
 
 typedef struct
@@ -468,14 +471,34 @@ void		EnginePostProcessDoBloomPass( void )
 	else if ( !mboPostProcessShowDebugBlurPassOutput )
 	{
 		// *** This renders the post-process render target onto the backbuffer
+		// "EXPLICITSTATE": through the copy shader with its states set here, not through fixed function with the depth
+		// test, fog and stage states the scene's last draw left (which drivers don't all treat alike)
+		POSTPROCESS_BLUR_SAVED_STATE	xSaved;
+		BOOL	bExplicit = ( ( msbPostProcessExplicitState == TRUE ) && ( mpBasicPixelShader != NULL ) ) ? TRUE : FALSE;
+
+		if ( bExplicit == TRUE )
+		{
+			EnginePostProcessBlurStatesBegin( &xSaved, 1 );
+		}
 		EngineSetOrthogonalCameraView( InterfaceGetRenderWidth(), InterfaceGetRenderHeight() );
-		EngineSetPixelShader( NULL, NULL );
+		if ( bExplicit == TRUE )
+		{
+			EngineSetPixelShader( mpBasicPixelShader, "Basic" );
+		}
+		else
+		{
+			EngineSetPixelShader( NULL, NULL );
+		}
 		EngineSetTextureNoDebugOverride( 0, mhPostProcessRenderTarget );
 		if ( EngineVertexBufferRender( mhPostProcessOutputVertexBuffer, TRIANGLE_LIST ) == FALSE )
 		{
 #ifdef INCLUDE_DEBUG_INDICATORS
 			FEVideoOptionsSetDebugIndicator( DEBUGIND_VERTEXBUFFER_RENDERFAIL, 1 );
 #endif
+		}
+		if ( bExplicit == TRUE )
+		{
+			EnginePostProcessBlurStatesEnd( &xSaved );
 		}
 	}
 
@@ -678,6 +701,12 @@ void		EnginePostProcessEndScene( void )
 			else
 			{
 				// ** This stage copies the game output directly onto the main back buffer
+				POSTPROCESS_BLUR_SAVED_STATE	xSaved;
+
+				if ( msbPostProcessExplicitState == TRUE )
+				{
+					EnginePostProcessBlurStatesBegin( &xSaved, 1 );
+				}
 				EngineSetOrthogonalCameraView( InterfaceGetRenderWidth(), InterfaceGetRenderHeight() );
 				EngineSetPixelShader(mpBasicPixelShader, "Basic");
 				EngineSetTextureNoDebugOverride( 0, mhPostProcessRenderTarget );
@@ -686,6 +715,10 @@ void		EnginePostProcessEndScene( void )
 #ifdef INCLUDE_DEBUG_INDICATORS
 					FEVideoOptionsSetDebugIndicator( DEBUGIND_VERTEXBUFFER_RENDERFAIL, 1 );
 #endif
+				}
+				if ( msbPostProcessExplicitState == TRUE )
+				{
+					EnginePostProcessBlurStatesEnd( &xSaved );
 				}
 			}
 

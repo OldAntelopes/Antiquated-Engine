@@ -625,6 +625,15 @@ int		InterfaceGetFontNumFromColVal( uint32 ulCol, int nFont )
 /***************************************************************************
  * Function    : AddFontString
  ***************************************************************************/
+// InterfaceSetAlphaScale as a string is added, kept with it (TEXT_BUFFER::bAlphaFade) and applied when the buffer is drawn
+static BYTE	FontAlphaFadeNow( void )
+{
+float	fScale = InterfaceGetAlphaScale();
+
+	if ( fScale >= 1.0f ) return( 0 );
+	return( (BYTE)( ( 1.0f - fScale ) * 255.0f ) );
+}
+
 void FontSystem::AddFontString( int nX, int nY, const char* szString, uint32 ulCol, int nFlag )
 {
 char*	pcTextBuffer;
@@ -656,6 +665,7 @@ int		nLen;
 	maxTextBuffer[ mnPosInTextBuffer ].wFlag = (short)nFlag;
 	maxTextBuffer[ mnPosInTextBuffer ].fScale = mfCurrentFontGlobalScale;
 	maxTextBuffer[ mnPosInTextBuffer ].bFont = InterfaceGetFontNumFromColVal( ulCol, 0 );
+	maxTextBuffer[ mnPosInTextBuffer ].bAlphaFade = FontAlphaFadeNow();
 	mnPosInTextBuffer++;
 
 	if ( mnPosInTextBuffer == MAX_STRINGS_IN_BUFFER )
@@ -705,6 +715,7 @@ int			nLen;
 	maxTextBuffer[ mnPosInTextBuffer ].wFlag = (short)mnCurrentFontFlags;
 	maxTextBuffer[ mnPosInTextBuffer ].fScale = mfCurrentFontGlobalScale;
 	maxTextBuffer[ mnPosInTextBuffer ].bFont = InterfaceGetFontNumFromColVal( ulCol, 0 );
+	maxTextBuffer[ mnPosInTextBuffer ].bAlphaFade = FontAlphaFadeNow();
 	mnPosInTextBuffer++;
 
 	if ( mnPosInTextBuffer == MAX_STRINGS_IN_BUFFER )
@@ -1043,6 +1054,7 @@ char*	pcTextBuffer;
 	pxText->nLayer = nLayer;
 	pxText->wFlag = (short)(mnCurrentFontFlags);
 	pxText->bFont = (BYTE)( InterfaceGetFontNumFromColVal( ulCol, font ) );
+	pxText->bAlphaFade = FontAlphaFadeNow();
 	mnPosInTextBuffer++;
 
 	if ( mnPosInTextBuffer == MAX_STRINGS_IN_BUFFER )
@@ -1096,6 +1108,7 @@ RECT		xAlignRect;
 	pxText->fScale = mfCurrentFontGlobalScale;
 
 	pxText->bFont = (BYTE)( InterfaceGetFontNumFromColVal( ulCol, nFont ) );
+	pxText->bAlphaFade = FontAlphaFadeNow();
 
 	mnPosInTextBuffer++;
 

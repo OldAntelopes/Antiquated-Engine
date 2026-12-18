@@ -255,6 +255,13 @@ int		error;
     ret = recv( hSocket, &c, 1, MSG_PEEK | MSG_DONTWAIT );
 #endif
 
+	// 0 is the other end closing the connection. It sets no error code, so a stale EWOULDBLOCK left from an
+	// earlier call made it look like "no data yet", and the socket was kept for the 60 second timeout
+	if ( ret == 0 )
+	{
+		return( TCPSOCKET_ERROR_DISCONNECT );
+	}
+
 	// Messages have been returned
 	if ( ret > 0 )
 	{

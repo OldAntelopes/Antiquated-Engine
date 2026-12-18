@@ -30,6 +30,9 @@ extern void		SysPanicIf( int condition, const char*, ... );
 // Optional extra line for every SysPanicIf dialog and SysMessageBox (e.g. who launched the process), shown under the
 // message. NULL or "" for none, the default, which leaves both unchanged. The text is copied.
 extern void		SysSetPanicContext( const char* szContext );
+// TRUE: SysPanicIf and SysMessageBox print to stdout instead of opening a dialog (a yes/no question answers no), for
+// tool and test runs with no one to click. FALSE (the default) leaves both unchanged. Windows (SysWindows.cpp) only
+extern void		SysSetDialogsToConsole( BOOL bOn );
 
 typedef	void(*fnDebugPrintHandler)( const char* szMessage );
 extern void		SysRegisterDebugPrintHandler( fnDebugPrintHandler pDebugPrintHandler );

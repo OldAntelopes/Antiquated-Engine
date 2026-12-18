@@ -84,8 +84,8 @@ MODEL_RENDER_DATA*		pxModelData;
 int	ModelRenderAttachedModel( MODEL_RENDER_DATA*	pxModelData, const VECT* pxPos, const VECT* pxRot, uint32 ulRenderFlags, D3DXMATRIX	matOriginalWorld, int nWhichAttachedModel, const ENGINEQUATERNION* pxQuat )
 {
 MODEL_RENDER_DATA*		pxSubModelData;
-CUSTOMVERTEX* pxVertices;
 CUSTOMVERTEX* pxVert;
+CUSTOMVERTEX	xAttachVert;
 VECT			xPos;
 D3DXMATRIX	matWorld;
 D3DXMATRIX	matRotX;
@@ -188,6 +188,9 @@ int		nHorizTurretAttachVertex = -1;
 				fWheelTurn = pxModelData->xWheel1AttachData.xCurrentRotations.z;
 				xRot.z = 0.0f;
 				break;
+			case 11:  // submarine (y-forward): wheel 1 is the propeller, turning about y
+				xRot.y = pxModelData->xWheel1AttachData.xCurrentRotations.x;
+				break;
 			}
 			break;
 		case MODEL_ATTACHED_WHEEL_2:
@@ -229,6 +232,9 @@ int		nHorizTurretAttachVertex = -1;
 			case 10:
 				xRot.x = TwoPi - pxModelData->xWheel3AttachData.xCurrentRotations.y;
 				break;
+			case 11:	// submarine: wheels 3 and 4 are lift thrusters, turning about z (ModelSetRearWheelSpinRotation)
+				xRot.z = pxModelData->xWheel3AttachData.xCurrentRotations.y;
+				break;
 			case 0:
 			default:
 				xRot.y = TwoPi - pxModelData->xWheel3AttachData.xCurrentRotations.y;
@@ -245,6 +251,8 @@ int		nHorizTurretAttachVertex = -1;
 			case 10:
 				xRot.x = TwoPi-pxModelData->xWheel4AttachData.xCurrentRotations.y;
 				break;
+			case 11:	// submarine: the second lift thruster (its z is set below)
+				break;
 			default:
 				return( 0 );
 				break;
@@ -252,6 +260,10 @@ int		nHorizTurretAttachVertex = -1;
 			nRenderHandle = pxModelData->xWheel4AttachData.nModelHandle;
 			nAttachVertex = pxModelData->xWheel4AttachData.nAttachVertex;
 			xRot.z = PI;
+			if ( pxModelData->bWheelDisplayMode == 11 )
+			{
+				xRot.z = pxModelData->xWheel4AttachData.xCurrentRotations.y;
+			}
 			break;
 		default:
 			return( 0 );
@@ -286,18 +298,25 @@ int		nHorizTurretAttachVertex = -1;
 				}
 				else
 				{
-					matWorld = matOriginalWorld;
-					EngineMatrixMultiply( &matWorld, &matRotZ );
+				D3DXMATRIX	matBase = matOriginalWorld;
+
+					// No rotation given (ModelRenderScaled, or a world matrix the caller set): the turret's turn, then the
+					// model's own world matrix without its position. This used to keep the position, so the attach point
+					// was offset by the model's world position and the vertical turret was drawn far away
+					matBase._41 = 0.0f;
+					matBase._42 = 0.0f;
+					matBase._43 = 0.0f;
+					matWorld = matRotZ;
+					EngineMatrixMultiply( &matWorld, &matBase );
 				}
 
-				pxHorizTurretModelData->pxBaseMesh->LockVertexBuffer( kLock_ReadOnly , (byte**)( &pxVertices ) );
-				pxVert = pxVertices + nHorizTurretAttachVertex;
+				pxHorizTurretModelData->pxBaseMesh->GetVertexPosition( nHorizTurretAttachVertex, (VECT*)&xAttachVert.position );
+				pxVert = &xAttachVert;
 				xAttachPoint = pxVert->position;	
 				VectTransform( &xAttachPointTransformed, &pxVert->position, &matWorld );
 				VectTransform( &xOffsetTransformed, &pxModelData->xHorizTurretData.xAttachOffset, &matWorld );
 				VectAdd( &xAttachPointTransformed, &xAttachPointTransformed, &xOffsetTransformed );
 				// (Unlock the buffer that was locked: this used to unlock the base model's, leaving the turret's locked)
-				pxHorizTurretModelData->pxBaseMesh->UnlockVertexBuffer();
 
 				// If the horizontal turret is also attached, we'll need to apply that transform to the position too
 				if ( pxModelData->xHorizTurretData.nAttachVertex != 0 )
@@ -310,21 +329,19 @@ int		nHorizTurretAttachVertex = -1;
 					matWorld._42 = 0.0f;
 					matWorld._43 = 0.0f;
 	
-					pxModelData->pxBaseMesh->LockVertexBuffer( kLock_ReadOnly , (byte**)( &pxVertices ) );
-					pxVert = pxVertices + pxModelData->xHorizTurretData.nAttachVertex;
+					pxModelData->pxBaseMesh->GetVertexPosition( pxModelData->xHorizTurretData.nAttachVertex, (VECT*)&xAttachVert.position );
+					pxVert = &xAttachVert;
 					VectTransform( &xHorizAttachTransformed, &pxVert->position, &matWorld );
 					VectTransform( &xOffsetTransformed, &pxModelData->xHorizTurretData.xAttachOffset, &matWorld );
 					VectAdd( &xHorizAttachTransformed, &xHorizAttachTransformed, &xOffsetTransformed );
-					pxModelData->pxBaseMesh->UnlockVertexBuffer();		
 
 					VectAdd( &xAttachPointTransformed, &xAttachPointTransformed, &xHorizAttachTransformed );
 				}
 #else
-				pxHorizTurretModelData->pxBaseMesh->LockVertexBuffer( kLock_ReadOnly , (byte**)( &pxVertices ) );
-				pxVert = pxVertices + nHorizTurretAttachVertex;
+				pxHorizTurretModelData->pxBaseMesh->GetVertexPosition( nHorizTurretAttachVertex, (VECT*)&xAttachVert.position );
+				pxVert = &xAttachVert;
 				xAttachPoint = pxVert->position;	
 				D3DXVec3TransformCoord( (D3DXVECTOR3*)&xAttachPointTransformed, (D3DXVECTOR3*)&pxVert->position, &matWorld );
-				pxHorizTurretModelData->pxBaseMesh->UnlockVertexBuffer();
 
 				// I believe we should really transform the attachpoint by the matrix thats applied to the horizontal turret, rather
 				// than just the rotation (and i believe thats why the vert turret floats a bit on the tank)
@@ -334,8 +351,8 @@ int		nHorizTurretAttachVertex = -1;
 		}
 		else if ( nAttachVertex > 0 )
 		{
-			pxModelData->pxBaseMesh->LockVertexBuffer( kLock_ReadOnly , (byte**)( &pxVertices ) );
-			pxVert = pxVertices + nAttachVertex;
+			pxModelData->pxBaseMesh->GetVertexPosition( nAttachVertex, (VECT*)&xAttachVert.position );
+			pxVert = &xAttachVert;
 			xAttachPoint = pxVert->position;
 			switch( nWhichAttachedModel )
 			{
@@ -375,7 +392,6 @@ int		nHorizTurretAttachVertex = -1;
 			}
 
 			VectTransform( &xAttachPointTransformed, &xAttachPoint, &matWorld );
-			pxModelData->pxBaseMesh->UnlockVertexBuffer();
 		}
 		else
 		{
@@ -511,8 +527,8 @@ int		nHorizTurretAttachVertex = -1;
 			{
 			VECT	xOffsetTransformed;
 
-				pxSubModelData->pxBaseMesh->LockVertexBuffer( kLock_ReadOnly , (byte**)( &pxVertices ) );
-				pxVert = pxVertices + pxSubModelData->xAttachData.xGenericWeaponFireAttach.nAttachVertex;
+				pxSubModelData->pxBaseMesh->GetVertexPosition( pxSubModelData->xAttachData.xGenericWeaponFireAttach.nAttachVertex, (VECT*)&xAttachVert.position );
+				pxVert = &xAttachVert;
 				VectTransform( &xAttachPointTransformed, &pxVert->position, &matWorld );
 				matWorld._41 = 0.0f;
 				matWorld._42 = 0.0f;
@@ -520,7 +536,6 @@ int		nHorizTurretAttachVertex = -1;
 				VectTransform( &xOffsetTransformed, &pxSubModelData->xAttachData.xGenericWeaponFireAttach.xAttachOffset, &matWorld );
 				VectAdd( &xAttachPointTransformed, &xAttachPointTransformed, &xOffsetTransformed );
 
-				pxSubModelData->pxBaseMesh->UnlockVertexBuffer();
 				pxModelData->xAttachData.xGenericWeaponFireAttach.xTransformedPos.x = xAttachPointTransformed.x;
 				pxModelData->xAttachData.xGenericWeaponFireAttach.xTransformedPos.y = xAttachPointTransformed.y;
 				pxModelData->xAttachData.xGenericWeaponFireAttach.xTransformedPos.z = xAttachPointTransformed.z;		
@@ -673,8 +688,8 @@ void	ModelRenderSetMaterialRenderStates( MODEL_RENDER_DATA* pxModelData )
 int		ModelRenderAttachedModelBasic( MODEL_RENDER_DATA*	pxModelData, const VECT* pxPos, const VECT* pxRot, uint32 ulRenderFlags, D3DXMATRIX	matOriginalWorld, int nWhichAttachedModel )
 {
 MODEL_RENDER_DATA*		pxSubModelData = NULL;
-CUSTOMVERTEX* pxVertices;
 CUSTOMVERTEX* pxVert;
+CUSTOMVERTEX	xAttachVert;
 VECT			xPos;
 VECT		xAttachPointTransformed;
 int		nRenderHandle = NOTFOUND;
@@ -713,13 +728,12 @@ int			nRet;
 		{
 		VECT	xOffsetTransformed;
 
-			pxModelData->pxBaseMesh->LockVertexBuffer( kLock_ReadOnly , (byte**)( &pxVertices ) );
-			pxVert = pxVertices + nAttachVertex;
+			pxModelData->pxBaseMesh->GetVertexPosition( nAttachVertex, (VECT*)&xAttachVert.position );
+			pxVert = &xAttachVert;
 			VectTransform( &xAttachPointTransformed, &pxVert->position, &matWorld );
 			VectTransform( &xOffsetTransformed, &pxModelData->xHorizTurretData.xAttachOffset, &matWorld );
 			VectAdd( &xAttachPointTransformed, &xAttachPointTransformed, &xOffsetTransformed );
 
-			pxModelData->pxBaseMesh->UnlockVertexBuffer();
 		}
 		else
 		{
@@ -748,6 +762,15 @@ int			nRet;
 			EngineMatrixMultiply( &matWorld, &matRotY );
 			EngineMatrixMultiply( &matWorld, &matRotZ );
 		}
+		else if ( xRot.z != 0.0f )
+		{
+		ENGINEMATRIX	matBase = matWorld;		// the model's world matrix without its position (set above)
+
+			// No rotation given (ModelRenderScaled, or a world matrix the caller set): turn the turret too.
+			// At a turn of 0 this draws exactly as before
+			EngineMatrixRotationZ( &matWorld, xRot.z );
+			EngineMatrixMultiply( &matWorld, &matBase );
+		}
 
 		matWorld._41 = xPos.x;
 		matWorld._42 = xPos.y;
@@ -767,12 +790,11 @@ int			nRet;
 			{
 			VECT	xOffsetTransformed;
 
-				pxSubModelData->pxBaseMesh->LockVertexBuffer( kLock_ReadOnly , (byte**)( &pxVertices ) );
-				pxVert = pxVertices + pxSubModelData->xAttachData.xGenericWeaponFireAttach.nAttachVertex;
+				pxSubModelData->pxBaseMesh->GetVertexPosition( pxSubModelData->xAttachData.xGenericWeaponFireAttach.nAttachVertex, (VECT*)&xAttachVert.position );
+				pxVert = &xAttachVert;
 				VectTransform( &xAttachPointTransformed, &pxVert->position, &matWorld );
 				VectTransform( &xOffsetTransformed, &pxSubModelData->xAttachData.xGenericWeaponFireAttach.xAttachOffset, &matWorld );
 				VectAdd( &xAttachPointTransformed, &xAttachPointTransformed, &xOffsetTransformed );
-				pxSubModelData->pxBaseMesh->UnlockVertexBuffer();
 				pxModelData->xAttachData.xGenericWeaponFireAttach.xTransformedPos.x = xAttachPointTransformed.x;
 				pxModelData->xAttachData.xGenericWeaponFireAttach.xTransformedPos.y = xAttachPointTransformed.y;
 				pxModelData->xAttachData.xGenericWeaponFireAttach.xTransformedPos.z = xAttachPointTransformed.z;		
@@ -1200,8 +1222,8 @@ MODEL_RENDER_DATA*		pxModelData = &maxModelRenderData[ nModelHandle ];
 void		ModelRenderDXAddAttachedEffect( MODEL_RENDER_DATA* pxModelData, D3DXMATRIX* pxMatOriginalWorld )
 {
 VECT		xTransformedPos;
-CUSTOMVERTEX*	pxVertices;
 CUSTOMVERTEX*	pxVert;
+CUSTOMVERTEX	xAttachVert;
 D3DXVECTOR3		xAttachPointTransformed;
 
 	if ( pxModelData->xEffectAttachData.nAttachVertex != 0 )
@@ -1212,10 +1234,9 @@ D3DXVECTOR3		xAttachPointTransformed;
 		matOriginalWorld2._41 = 0.0f;
 		matOriginalWorld2._42 = 0.0f;
 		matOriginalWorld2._43 = 0.0f;
-		pxModelData->pxBaseMesh->LockVertexBuffer( kLock_ReadOnly , (byte**)( &pxVertices ) );
-		pxVert = pxVertices + pxModelData->xEffectAttachData.nAttachVertex;
+		pxModelData->pxBaseMesh->GetVertexPosition( pxModelData->xEffectAttachData.nAttachVertex, (VECT*)&xAttachVert.position );
+		pxVert = &xAttachVert;
 		D3DXVec3TransformCoord( &xAttachPointTransformed, (D3DXVECTOR3*)&pxVert->position, &matOriginalWorld2 );
-		pxModelData->pxBaseMesh->UnlockVertexBuffer();
 		xTransformedPos.x = xAttachPointTransformed.x + pxMatOriginalWorld->_41;
 		xTransformedPos.y = xAttachPointTransformed.y + pxMatOriginalWorld->_42;
 		xTransformedPos.z = xAttachPointTransformed.z + pxMatOriginalWorld->_43;		
@@ -1262,18 +1283,17 @@ D3DXVECTOR3		xAttachPointTransformed;
 void		ModelRenderDXUpdateWeaponAttachTransform( MODEL_RENDER_DATA* pxModelData, D3DXMATRIX* pxMatOriginalWorld )
 {
 D3DXMATRIX	matOriginalWorld2;
-CUSTOMVERTEX*	pxVertices;
 CUSTOMVERTEX*	pxVert;
+CUSTOMVERTEX	xAttachVert;
 D3DXVECTOR3		xAttachPointTransformed;
 
 	matOriginalWorld2 = *pxMatOriginalWorld;
 	matOriginalWorld2._41 = 0.0f;
 	matOriginalWorld2._42 = 0.0f;
 	matOriginalWorld2._43 = 0.0f;
-	pxModelData->pxBaseMesh->LockVertexBuffer( kLock_ReadOnly , (byte**)( &pxVertices ) );
-	pxVert = pxVertices + pxModelData->xAttachData.xGenericWeaponFireAttach.nAttachVertex;
+	pxModelData->pxBaseMesh->GetVertexPosition( pxModelData->xAttachData.xGenericWeaponFireAttach.nAttachVertex, (VECT*)&xAttachVert.position );
+	pxVert = &xAttachVert;
 	D3DXVec3TransformCoord( &xAttachPointTransformed, (D3DXVECTOR3*)&pxVert->position, &matOriginalWorld2 );
-	pxModelData->pxBaseMesh->UnlockVertexBuffer();
 
 	pxModelData->xAttachData.xGenericWeaponFireAttach.xTransformedPos.x = xAttachPointTransformed.x + pxMatOriginalWorld->_41;
 	pxModelData->xAttachData.xGenericWeaponFireAttach.xTransformedPos.y = xAttachPointTransformed.y + pxMatOriginalWorld->_42;

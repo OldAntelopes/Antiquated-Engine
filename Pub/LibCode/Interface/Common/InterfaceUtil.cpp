@@ -8,6 +8,36 @@
 #include "InterfaceUtil.h"
 
 BOOL	mboZBufferLockable = TRUE;
+static float	msfInterfaceAlphaScale = 1.0f;		// InterfaceSetAlphaScale: 1 draws as before
+
+/***************************************************************************
+ * Function    : InterfaceSetAlphaScale
+ * Description : Fades everything added from now on by fScale (0-1), until set back to 1
+ ***************************************************************************/
+INTERFACE_API void InterfaceSetAlphaScale( float fScale )
+{
+	if ( fScale < 0.0f ) fScale = 0.0f;
+	if ( fScale > 1.0f ) fScale = 1.0f;
+	msfInterfaceAlphaScale = fScale;
+}
+
+INTERFACE_API float InterfaceGetAlphaScale( void )
+{
+	return( msfInterfaceAlphaScale );
+}
+
+/***************************************************************************
+ * Function    : InterfaceAlphaScaleCol
+ * Description : ulCol (ARGB) with its alpha scaled by the current alpha scale; unchanged at 1
+ ***************************************************************************/
+INTERFACE_API uint32 InterfaceAlphaScaleCol( uint32 ulCol )
+{
+uint32	ulAlpha;
+
+	if ( msfInterfaceAlphaScale >= 1.0f ) return( ulCol );
+	ulAlpha = (uint32)( (float)( ( ulCol >> 24 ) & 0xFF ) * msfInterfaceAlphaScale );
+	return( ( ulCol & 0x00FFFFFF ) | ( ulAlpha << 24 ) );
+}
 
 INTERFACE_API BOOL InterfaceIsZBufferLockable( void )
 {
